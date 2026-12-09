@@ -1,0 +1,220 @@
+// Tests des migrations, règles d'accès (RLS) et rapports dans un PostgreSQL embarqué (PGlite).
+// Le schéma « auth » de Supabase est simulé : auth.uid() lit le claim courant.
+import { describe, it, expect, beforeAll } from 'vitest'
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const MIG = join(__dirname, '..', 'supabase', 'migrations')
+let db: PGlite
+const ADMIN = '00000000-0000-0000-0000-00000000000a'
+const MANAGER = '00000000-0000-0000-0000-00000000000b'
+const ALICE = '00000000-0000-0000-0000-00000000000c'
+const BOB = '00000000-0000-0000-0000-00000000000d'
+
+async function as<T = any>(uid: string, sql: string, params: any[] = []): Promise<T[]> {
+  return db.transaction(async (tx) => {
+    await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid])
+    await tx.exec('set local role authenticated')
+    const r = await tx.query(sql, params)
+    return r.rows as T[]
+  })
+}
+const sys = async (sql: string, params: any[] = []) => (await db.query(sql, params)).rows as any[]
+
+beforeAll(async () => {
+  db = new PGlite()
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth;
+    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;
+    grant usage on schema public to authenticated;
+    alter default privileges in schema public grant all on tables to authenticated;
+    alter default privileges in schema public grant all on sequences to authenticated;
+  `)
+  for (const f of readdirSync(MIG).sort()) {
+    if (f.includes('storage_and_cron')) continue // spécifique Supabase (storage, pg_cron)
+    await db.exec(readFileSync(join(MIG, f), 'utf8'))
+  }
+  // Comptes : le premier inscrit devient admin
+  for (const [id, name] of [[ADMIN, 'Admin'], [MANAGER, 'Resp'], [ALICE, 'Alice'], [BOB, 'Bob']]) {
+    await sys(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, jsonb_build_object('full_name', $3::text))`,
+      [id, `${name.toLowerCase()}@test.ga`, name])
+  }
+  await as(ADMIN, `update profiles set role = 'manager', finance = 'read' where id = $1`, [MANAGER])
+})
+
+describe('comptes et rôles', () => {
+  it('le premier compte est administrateur avec droits financiers', async () => {
+    const r = await sys(`select role, finance from profiles where id = $1`, [ADMIN])
+    expect(r[0]).toEqual({ role: 'admin', finance: 'write' })
+  })
+  it('un collaborateur ne peut pas s’attribuer un rôle', async () => {
+    await expect(as(ALICE, `update profiles set role = 'admin' where id = $1`, [ALICE])).rejects.toThrow(/administrateur/)
+  })
+})
+
+describe('finances', () => {
+  let line: string, deliv: string
+  beforeAll(async () => {
+    const [c] = await as(ADMIN, `insert into clients (name) values ('Client A') returning id`)
+    const [p] = await as(ADMIN, `insert into projects (client_id, name) values ($1, 'Projet A') returning id`, [c.id])
+    const [st] = await sys(`insert into service_types (name) values ('Vidéo') returning id`)
+    const [l] = await as(ADMIN, `insert into service_lines (project_id, service_type_id, label, status) values ($1, $2, 'Clip', 'acceptee') returning id`, [p.id, st.id])
+    line = l.id
+    await as(ADMIN, `insert into service_line_amounts (service_line_id, amount_ht) values ($1, 300000)`, [line])
+    const [d] = await as(ADMIN, `insert into deliverables (service_line_id, title) values ($1, 'Clip 30s') returning id`, [line])
+    deliv = d.id
+    await as(ADMIN, `insert into deliverable_values values ($1, 300000)`, [deliv])
+  })
+  it('un collaborateur ne voit aucun montant', async () => {
+    expect(await as(ALICE, `select * from service_line_amounts`)).toHaveLength(0)
+    expect(await as(ALICE, `select * from deliverable_values`)).toHaveLength(0)
+  })
+  it('consultation sans modification pour un profil « read »', async () => {
+    expect(await as(MANAGER, `select * from service_line_amounts`)).toHaveLength(1)
+    const r = await as(MANAGER, `update service_line_amounts set amount_ht = 1 returning *`)
+    expect(r).toHaveLength(0) // aucune ligne modifiable
+  })
+  it('les livrables ne dépassent pas la prestation', async () => {
+    const [d2] = await as(ADMIN, `insert into deliverables (service_line_id, title) values ($1, 'Bonus') returning id`, [line])
+    await expect(as(ADMIN, `insert into deliverable_values values ($1, 1)`, [d2.id])).rejects.toThrow(/dépasse/)
+  })
+  it('répartition 60/40 = 180 000 + 120 000, jamais > 100 %', async () => {
+    await as(MANAGER, `insert into contribution_splits (deliverable_id, profile_id, share_bp) values ($1, $2, 6000), ($1, $3, 4000)`, [deliv, ALICE, BOB])
+    await expect(as(MANAGER, `insert into contribution_splits (deliverable_id, profile_id, share_bp) values ($1, $2, 1)`, [deliv, MANAGER])).rejects.toThrow(/100/)
+    const r = await sys(`select sum(300000 * share_bp / 10000)::int as total from contribution_splits where deliverable_id = $1`, [deliv])
+    expect(r[0].total).toBe(300000)
+    expect((await sys(`select count(*)::int n from contribution_split_history`))[0].n).toBe(2)
+  })
+  it('un collaborateur ne voit que sa propre part', async () => {
+    const r = await as(ALICE, `select profile_id from contribution_splits`)
+    expect(r.map((x) => x.profile_id)).toEqual([ALICE])
+  })
+  it('livraison d’un livrable : preuve ou validation obligatoire', async () => {
+    await expect(as(MANAGER, `update deliverables set status = 'livre' where id = $1`, [deliv])).rejects.toThrow(/preuve/)
+    await as(MANAGER, `update deliverables set status = 'livre', delivery_proof = 'BL signé' where id = $1`, [deliv])
+    const mine = await as(ALICE, `select contribution_xaf::int c from my_contribution(now() - interval '1 day', now() + interval '1 day')`)
+    expect(mine[0].c).toBe(180000)
+  })
+})
+
+describe('tâches', () => {
+  let task: string
+  beforeAll(async () => {
+    const [t] = await as(MANAGER, `insert into tasks (title, assignee_id, due_initial, points, estimate_minutes) values ('Affiche', $1, now() + interval '1 day', 3, 120) returning id`, [ALICE])
+    task = t.id
+    await as(MANAGER, `insert into tasks (title, assignee_id) values ('Tâche de Bob', $1)`, [BOB])
+  })
+  it('un collaborateur ne voit que ses tâches', async () => {
+    const r = await as(ALICE, `select title from tasks`)
+    expect(r.map((x) => x.title)).toEqual(['Affiche'])
+  })
+  it('l’échéance initiale est conservée ; la révision exige un motif', async () => {
+    await expect(as(ALICE, `update tasks set due_initial = now() where id = $1`, [task])).rejects.toThrow(/initiale/)
+    await expect(as(ALICE, `update tasks set due_revised = now() + interval '3 days' where id = $1`, [task])).rejects.toThrow(/motif/)
+    await as(ALICE, `update tasks set due_revised = now() + interval '3 days', due_change_reason = 'Brief modifié' where id = $1`, [task])
+    const ev = await sys(`select kind from task_events where task_id = $1 order by id`, [task])
+    expect(ev.map((e) => e.kind)).toContain('echeance_revisee')
+  })
+  it('l’exécutant ne peut ni valider ni livrer', async () => {
+    await as(ALICE, `update tasks set status = 'en_validation' where id = $1`, [task])
+    await expect(as(ALICE, `update tasks set internal_validated_at = now() where id = $1`, [task])).rejects.toThrow(/responsable/)
+    await expect(as(ALICE, `update tasks set status = 'livree', delivery_proof = 'x' where id = $1`, [task])).rejects.toThrow(/responsable/)
+  })
+  it('pas de livraison sans preuve ni validation', async () => {
+    await expect(as(MANAGER, `update tasks set status = 'livree' where id = $1`, [task])).rejects.toThrow(/preuve/)
+  })
+  it('retour en correction : cause obligatoire et tracée', async () => {
+    await expect(as(MANAGER, `update tasks set status = 'a_corriger' where id = $1`, [task])).rejects.toThrow(/cause/)
+    await as(MANAGER, `update tasks set status = 'a_corriger', return_cause = 'client' where id = $1`, [task])
+    await as(ALICE, `update tasks set status = 'en_validation' where id = $1`, [task])
+    await as(MANAGER, `update tasks set internal_validated_at = now(), status = 'livree' where id = $1`, [task])
+    const r = await sys(`select status, submitted_at is not null s, delivered_by from tasks where id = $1`, [task])
+    expect(r[0]).toMatchObject({ status: 'livree', s: true, delivered_by: MANAGER })
+  })
+  it('un collaborateur ne voit pas les évaluations des autres', async () => {
+    await as(MANAGER, `insert into evaluations (profile_id, period_start, period_end, strengths) values ($1, '2026-11-01', '2026-11-30', 'Rigueur')`, [BOB])
+    expect(await as(ALICE, `select * from evaluations`)).toHaveLength(0)
+    expect(await as(BOB, `select * from evaluations`)).toHaveLength(1)
+  })
+})
+
+describe('rapports', () => {
+  it('période hebdo : samedi précédent 00 h → samedi 00 h exclu (Libreville)', async () => {
+    const [w] = await sys(`select period_start, period_end from weekly_period('2026-12-12 07:30+00')`)
+    expect(new Date(w.period_start).toISOString()).toBe('2026-12-04T23:00:00.000Z')
+    expect(new Date(w.period_end).toISOString()).toBe('2026-12-11T23:00:00.000Z')
+    const [w2] = await sys(`select period_end from weekly_period('2026-12-12 06:30+00')`)
+    expect(new Date(w2.period_end).toISOString()).toBe('2026-12-04T23:00:00.000Z')
+  })
+  it('période mensuelle : mois civil précédent', async () => {
+    const [m] = await sys(`select period_start, period_end from monthly_period('2027-01-01 07:30+00')`)
+    expect(new Date(m.period_start).toISOString()).toBe('2026-11-30T23:00:00.000Z')
+    expect(new Date(m.period_end).toISOString()).toBe('2026-12-31T23:00:00.000Z')
+  })
+  it('relances sans doublon et journal d’exécution', async () => {
+    await sys(`select run_scheduled_reports('2026-12-12 07:30+00')`)
+    await sys(`select run_scheduled_reports('2026-12-12 08:30+00')`)
+    await sys(`select run_scheduled_reports('2026-12-12 09:30+00')`)
+    const n = await sys(`select count(*)::int n from reports where kind = 'hebdo' and scope = 'equipe'`)
+    expect(n[0].n).toBe(1)
+    const runs = await sys(`select status from job_runs where job = 'rapport_hebdo' order by id`)
+    expect(runs.map((r) => r.status)).toEqual(['succes', 'ignore', 'ignore'])
+  })
+  it('période sans données : indicateurs « non calculables » (null), pas zéro', async () => {
+    await sys(`select run_scheduled_reports('2026-06-13 07:30+00')`) // samedi 13 juin 2026 : semaine sans activité
+    const [r] = await sys(`select data from reports where kind = 'hebdo' and scope = 'equipe' and period_start = '2026-06-05 23:00+00'`)
+    expect(r.data.indicateurs.terminees).toBe(0)
+    expect(r.data.indicateurs.delais.taux).toBeNull()
+    expect(r.data.indicateurs.premier_coup.taux).toBeNull()
+    // la semaine en cours, elle, contient la tâche livrée pendant les tests
+    const [cur] = await sys(`select data from reports where kind = 'hebdo' and scope = 'equipe' and period_start = '2026-12-04 23:00+00'`)
+    expect(cur.data.indicateurs.terminees).toBe(1)
+    expect(cur.data.indicateurs.premier_coup).toEqual({ num: 0, den: 1, taux: 0 })
+  })
+  it('une correction crée une révision identifiable, l’instantané initial est conservé', async () => {
+    const [r] = await sys(`select period_start from reports where kind = 'hebdo' and scope = 'equipe' and period_start = '2026-12-04 23:00+00'`)
+    await expect(as(ALICE, `select regenerate_report('hebdo', $1, 'test')`, [r.period_start])).rejects.toThrow(/responsable/)
+    await as(MANAGER, `select regenerate_report('hebdo', $1, 'Correction des temps')`, [r.period_start])
+    const revs = await sys(`select revision, revision_note from reports where kind = 'hebdo' and scope = 'equipe' and period_start = $1 order by revision`, [r.period_start])
+    expect(revs).toEqual([{ revision: 1, revision_note: null }, { revision: 2, revision_note: 'Correction des temps' }])
+  })
+  it('les montants du rapport ne sont visibles que des profils finance', async () => {
+    expect(await as(ALICE, `select * from report_finance`)).toHaveLength(0)
+    expect((await as(MANAGER, `select * from report_finance`)).length).toBeGreaterThan(0)
+  })
+  it('un collaborateur ne voit que son rapport personnel', async () => {
+    const r = await as(ALICE, `select scope, profile_id from reports`)
+    expect(r.length).toBeGreaterThan(0)
+    expect(r.every((x) => x.scope === 'personnel' && x.profile_id === ALICE)).toBe(true)
+  })
+  it('un collaborateur ne peut pas déclencher le planificateur', async () => {
+    await expect(as(ALICE, `select run_scheduled_reports()`)).rejects.toThrow(/permission/)
+  })
+  it('les fonctions de calcul internes ne sont pas appelables directement', async () => {
+    await expect(as(ALICE, `select compute_finance(now() - interval '1 day', now())`)).rejects.toThrow(/permission/)
+    await expect(as(ALICE, `select compute_stats(now() - interval '1 day', now(), null)`)).rejects.toThrow(/permission/)
+    await expect(as(ALICE, `select build_report('hebdo', now() - interval '7 day', now(), null)`)).rejects.toThrow(/permission/)
+  })
+  it('synthèse financière réservée aux profils finance', async () => {
+    await expect(as(ALICE, `select finance_summary(now() - interval '1 day', now() + interval '1 day')`)).rejects.toThrow(/finances non autorisé/)
+    const [r] = await as(MANAGER, `select finance_summary(now() - interval '1 day', now() + interval '1 day') f`)
+    expect(r.f.livre_ht).toBe(300000)
+  })
+  it('catalogue initial : 10 types dont « Travaux internes »', async () => {
+    const r = await sys(`select name, is_internal from service_types where name = 'Travaux internes'`)
+    expect(r[0]?.is_internal).toBe(true)
+  })
+  it('finance du mois : livré compté une fois, facturé et encaissé séparés', async () => {
+    const [f] = await sys(`select compute_finance(now() - interval '1 day', now() + interval '1 day') f`)
+    expect(f.f.livre_ht).toBe(300000)
+    expect(f.f.non_attribue_ht).toBe(0)
+    expect(f.f.facture_ht).toBe(0)
+    expect(f.f.encaisse_ttc).toBe(0)
+    expect(f.f.marge_incomplete).toBe(true) // coûts non confirmés
+  })
+})

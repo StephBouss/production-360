@@ -1,0 +1,10 @@
+{
+  "name": "Production 360",
+  "short_name": "Prod 360",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eef1f8",
+  "theme_color": "#5b5bf0",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

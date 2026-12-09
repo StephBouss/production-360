@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --color-brand-50: #f0f0ff;
+  --color-brand-100: #e3e3fe;
+  --color-brand-200: #c9c8fd;
+  --color-brand-500: #5b5bf0;
+  --color-brand-600: #4b48d9;
+  --color-brand-700: #3d39b5;
+  --color-mint-400: #5fd4c4;
+  --color-mint-500: #2fbfab;
+  --color-sky2-400: #6b8cf0;
+}
+
+html, body, #root { min-height: 100%; }
+body {
+  @apply text-slate-800 antialiased;
+  background:
+    radial-gradient(1200px 600px at 80% -10%, #dfe6f7 0%, transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, #dde7f5 0%, transparent 60%),
+    #eef1f8;
+  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+}
+.glass { @apply bg-white/70 backdrop-blur-xl border border-white/80 shadow-[0_8px_30px_-12px_rgba(60,70,120,0.18)]; }
+.tap { @apply min-h-11 min-w-11; }
+.input { @apply w-full rounded-xl border border-slate-200 bg-white/90 px-3 py-2.5 text-[15px] outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100; }
+.label { @apply mb-1 block text-xs font-medium text-slate-500; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@media print {
+  body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .glass { box-shadow: none !important; border-color: #ddd !important; background: #fff !important; }
+  main { padding: 0 !important; }
+}

@@ -1,0 +1,33 @@
+import type { TaskLike, DelayCause } from './metrics'
+
+export type Role = 'admin' | 'manager' | 'member' | 'finance'
+export interface Profile {
+  id: string; full_name: string; email: string | null; role: Role; finance: 'none' | 'read' | 'write'
+  weekly_capacity_minutes: number; active: boolean
+}
+export interface Settings {
+  name: string; timezone: string; is_demo: boolean; urgency_threshold_hours: number
+  weekly_report_enabled: boolean; weekly_report_dow: number; weekly_report_hour: number
+  monthly_report_enabled: boolean; monthly_report_hour: number
+  report_email_enabled: boolean; report_email_recipients: string[]
+  score_enabled: boolean; score_weights: Record<string, number>
+}
+export interface Task extends TaskLike {
+  project_id: string | null; service_line_id: string | null; deliverable_id: string | null
+  requester: string | null; received_at: string; brief: string | null; created_by: string | null
+  due_change_reason: string | null; blocked_reason: string | null; waiting_on: string | null
+  is_internal: boolean; internal_validated_by: string | null; delivered_by: string | null
+  delivery_proof: string | null; return_cause: DelayCause | null
+  recurrence: 'aucune' | 'quotidienne' | 'hebdomadaire' | 'mensuelle'; created_at: string; updated_at: string
+}
+export interface Client { id: string; name: string; contact: string | null; is_internal: boolean }
+export interface Project { id: string; client_id: string; name: string; reference: string | null; archived: boolean }
+export interface ServiceType { id: string; name: string; is_internal: boolean; active: boolean; position: number }
+export interface ServiceLine {
+  id: string; project_id: string; service_type_id: string; label: string; status: 'devis' | 'acceptee' | 'annulee'
+  accepted_at: string | null; billable: boolean; sales_owner_id: string | null
+}
+export interface Deliverable {
+  id: string; service_line_id: string; title: string; status: 'en_cours' | 'valide' | 'livre'
+  validated_at: string | null; delivered_at: string | null; delivery_proof: string | null
+}
