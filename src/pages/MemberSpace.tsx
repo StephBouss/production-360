@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Check, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, KeyRound, Pencil, Trash2 } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
@@ -9,7 +9,7 @@ import {
   DEFAULT_SCORE_WEIGHTS, objectiveProgress,
 } from '../lib/metrics'
 import type { Objective } from '../lib/types'
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, Section, Segmented, Sheet, Stat, fmtDate, fmtMin } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, fmtDate, fmtMin } from '../components/ui'
 import { GlobalChronos, TaskCard } from '../components/TaskBits'
 import { EvalForm, FIN, ObjBar, ObjForm, ROLE } from './Team'
 
@@ -20,7 +20,7 @@ export default function MemberSpace({ id }: { id: string }) {
   const me = id === profile?.id
   const p = profiles.find((x) => x.id === id)
   const [range, setRange] = useState<'7j' | 'mois'>('mois')
-  const [sheet, setSheet] = useState<'obj' | 'eval' | null>(null)
+  const [sheet, setSheet] = useState<'obj' | 'eval' | 'pwd' | null>(null)
   const now = new Date()
   const { current: P, previous: PP } = rollingPeriod(now, range, tz)
 
@@ -66,7 +66,10 @@ export default function MemberSpace({ id }: { id: string }) {
       <Card className="flex flex-wrap items-center gap-4">
         <div className="flex size-14 items-center justify-center rounded-2xl bg-brand-100 text-lg font-semibold text-brand-700">{initials}</div>
         <div className="min-w-0 flex-1">
-          <div className="text-lg font-semibold">{p.full_name || 'Sans nom'}</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="text-lg font-semibold">{p.full_name || 'Sans nom'}</div>
+            {me && <Button className="ml-auto" onClick={() => setSheet('pwd')}><KeyRound className="size-4" /> Changer mon mot de passe</Button>}
+          </div>
           <div className="text-sm text-slate-500">{ROLE[p.role]}{p.finance !== 'none' && ` · finances : ${FIN[p.finance].toLowerCase()}`}</div>
           <div className="text-xs text-slate-500">{p.email} · capacité {fmtMin(p.weekly_capacity_minutes)} / semaine{financeRead && cost.data && ` · coût ${formatXAF(Number(cost.data.hourly_cost_xaf))} / h`}</div>
         </div>
@@ -115,6 +118,9 @@ export default function MemberSpace({ id }: { id: string }) {
         )}
       </Section>
 
+      <Sheet open={sheet === 'pwd'} onClose={() => setSheet(null)} title="Changer mon mot de passe">
+        {sheet === 'pwd' && <PasswordForm onDone={() => setSheet(null)} />}
+      </Sheet>
       <Sheet open={sheet === 'obj'} onClose={() => setSheet(null)} title="Nouvel objectif">
         {sheet === 'obj' && <ObjForm profileId={id} today={today} onDone={() => { setSheet(null); objs.reload() }} />}
       </Sheet>
@@ -162,5 +168,32 @@ function ObjRow({ o, canEdit, today, team, onChange }: { o: Objective; canEdit: 
       ) : o.target !== null ? <ObjBar o={o} className="max-w-sm" /> : <p className="text-xs text-slate-500">Objectif qualitatif (sans cible chiffrée).</p>}
       {err && <ErrorBox error={err} />}
     </li>
+  )
+}
+
+function PasswordForm({ onDone }: { onDone: () => void }) {
+  const [pwd, setPwd] = useState(''), [confirm, setConfirm] = useState('')
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [ok, setOk] = useState(false)
+  if (ok) return (
+    <div className="space-y-3">
+      <p className="text-sm text-emerald-700">Mot de passe modifié. Il sera demandé à la prochaine connexion.</p>
+      <Button kind="primary" onClick={onDone}>Fermer</Button>
+    </div>
+  )
+  return (
+    <form className="space-y-3" onSubmit={async (e) => {
+      e.preventDefault(); setErr(null)
+      if (pwd.length < 8) return setErr('8 caractères minimum.')
+      if (pwd !== confirm) return setErr('Les deux mots de passe ne correspondent pas.')
+      setBusy(true)
+      const { error } = await supabase.auth.updateUser({ password: pwd })
+      setBusy(false)
+      if (error) setErr(error.message); else setOk(true)
+    }}>
+      <Field label="Nouveau mot de passe"><input className="input" type="password" minLength={8} required autoComplete="new-password" value={pwd} onChange={(e) => setPwd(e.target.value)} /></Field>
+      <Field label="Confirmer"><input className="input" type="password" minLength={8} required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
+      {err && <ErrorBox error={err} />}
+      <Button kind="primary" type="submit" disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer'}</Button>
+    </form>
   )
 }

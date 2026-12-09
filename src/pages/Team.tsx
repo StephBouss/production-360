@@ -227,7 +227,7 @@ function MemberCreateForm({ isAdmin, financeWrite, today, onCreated, onClose }: 
         <div className="mb-1 font-medium">Accès à transmettre</div>
         <div>Adresse : <b>{done.email}</b></div>
         <div>Mot de passe provisoire : <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{done.temp_password}</code></div>
-        <p className="mt-2 text-xs text-slate-500">Ce mot de passe ne sera plus affiché. Transmettez-le par un canal privé ; la personne pourra le changer depuis l'écran de connexion (« Mot de passe oublié »).</p>
+        <p className="mt-2 text-xs text-slate-500">Ce mot de passe ne sera plus affiché. Transmettez-le par un canal privé ; à sa première connexion, la personne le remplace depuis « Mon espace » → « Changer mon mot de passe ».</p>
         <Button className="mt-2" onClick={async () => { await navigator.clipboard?.writeText(`Production 360 — ${location.origin}\nAdresse : ${done.email}\nMot de passe provisoire : ${done.temp_password}`); setCopied(true) }}>
           <Copy className="size-4" /> {copied ? 'Copié' : 'Copier les accès'}</Button>
       </div>

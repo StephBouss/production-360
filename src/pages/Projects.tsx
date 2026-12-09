@@ -162,7 +162,7 @@ export function ProjectDetail({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <a href={parent ? `#/projets/${parent.id}` : '#/projets'} className="no-print inline-flex min-h-10 items-center gap-1 text-sm text-slate-600">
-        <ArrowLeft className="size-4" />{parent ? `Campagne ${parent.name}` : 'Projets & campagnes'}</a>
+        <ArrowLeft className="size-4" />{parent ? (/^campagne\b/i.test(parent.name) ? parent.name : `Campagne ${parent.name}`) : 'Projets & campagnes'}</a>
 
       <Card>
         <div className="flex flex-wrap items-start gap-2">

@@ -22,7 +22,7 @@ export const projectLabel = (r: Refs | null, id: string | null) => {
   if (!p) return null
   const c = r.clients.find((x) => x.id === p.client_id)
   const parent = p.parent_id ? r.projects.find((x) => x.id === p.parent_id) : null
-  const name = p.kind === 'campagne' ? `Campagne ${p.name}` : parent ? `${parent.name} › ${p.name}` : p.name
+  const name = p.kind === 'campagne' && !/^campagne\b/i.test(p.name) ? `Campagne ${p.name}` : parent ? `${parent.name} › ${p.name}` : p.name
   return c ? `${c.name} · ${name}` : name
 }
 
