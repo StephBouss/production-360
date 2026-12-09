@@ -125,14 +125,14 @@ export default function Home() {
         <Stat label="Tâches du jour" value={dueToday.length} hint="échéance aujourd’hui" onClick={() => setDrill({ title: 'Tâches du jour', explain: 'Tâches ouvertes dont l’échéance (révisée sinon initiale) tombe aujourd’hui, heure de Libreville.', tasks: dueToday })} />
         <Stat label="En retard" value={late.length} tone="rose" hint="échéance dépassée" onClick={() => setDrill({ title: 'Tâches en retard', explain: 'Tâches ouvertes, non validées, dont l’échéance est dépassée.', tasks: late })} />
         <Stat label="Blocages" value={blocked.length} tone="rose" onClick={() => setDrill({ title: 'Tâches bloquées', explain: 'Tâches signalées bloquées, avec la personne dont on attend une action.', tasks: blocked })} />
-        <Stat label="Validations & retours client" value={waiting.length} tone="sky" onClick={() => setDrill({ title: 'En attente de validation ou de retour client', explain: 'Statuts « En validation interne » et « En attente client ».', tasks: waiting })} />
+        <Stat label="Vérification interne & client" value={waiting.length} tone="sky" onClick={() => setDrill({ title: 'En attente de validation ou de retour client', explain: 'Statuts « En validation interne » et « En attente client ».', tasks: waiting })} />
         <Stat label="Livrables terminés" value={s.terminees} delta={delta(s.terminees, sp.terminees)} spark={spark} hint={`${s.volume_pondere} pts de complexité`}
           onClick={() => setDrill({ title: 'Terminés sur la période', explain: <>Validés en interne (ou livrés) entre le {P.startDate} et le {P.endDate} exclu. Volume pondéré : {s.volume_pondere} points{s.sans_complexite > 0 && ` (${s.sans_complexite} sans complexité renseignée)`}.</>, tasks: done })} />
         <Stat label="Temps passé" value={fmtMin(minutes)} tone="mint" delta={delta(minutes, minutesPrev)} hint={`prévu ${fmtMin(s.temps_prevu_min)} (tâches terminées)`} />
         <Stat label="Respect des délais" value={formatRatio(s.delais_ajustes)} tone="mint" delta={rdelta(s.delais_ajustes, sp.delais_ajustes)} hint={`brut ${formatRatio(s.delais)}`}
           onClick={() => setDrill({ title: 'Respect des délais', explain: <>{ratioExplain(s.delais, 'Brut — remis avant l’échéance initiale')}<br />{ratioExplain(s.delais_ajustes, 'Ajusté — hors retards dus au client, au brief, à une dépendance ou à une autre personne')}<br />{ratioExplain(s.engagements, 'Engagements tenus (échéance révisée)')}</>, tasks: done })} />
         <Stat label="Qualité (premier coup)" value={formatRatio(s.premier_coup)} delta={rdelta(s.premier_coup, sp.premier_coup)} hint={`${s.corrections_production} correction(s) de production`}
-          onClick={() => setDrill({ title: 'Validation du premier coup', explain: <>{ratioExplain(s.premier_coup, 'Terminées sans retour « À corriger »')}<br />Corrections dues à une erreur de production : {s.corrections_production} · autres causes (non imputées) : {s.corrections_autres}</>, tasks: done })} />
+          onClick={() => setDrill({ title: 'Validation du premier coup', explain: <>{ratioExplain(s.premier_coup, 'Terminées sans retouche')}<br />Corrections dues à une erreur de production : {s.corrections_production} · autres causes (non imputées) : {s.corrections_autres}</>, tasks: done })} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

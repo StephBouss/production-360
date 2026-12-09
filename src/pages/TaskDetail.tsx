@@ -4,10 +4,10 @@ import { supabase, q } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
 import { useSession, nameOf } from '../lib/session'
 import { fetchRefs, fetchTasks, projectLabel, updateTask, isoToLocalInput, localInputToIso } from '../lib/api'
-import { CAUSE_LABEL, STATUS_LABEL, quadrant, suggestUrgency, type DelayCause } from '../lib/metrics'
+import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, type DelayCause } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, fmtDate, fmtMin } from '../components/ui'
-import { QualifySection } from '../components/TaskBits'
+import { QualifySection, StageChronos } from '../components/TaskBits'
 
 async function loadAll(id: string) {
   const [task, checklist, deps, comments, links, files, time, events, contributors] = await Promise.all([
@@ -31,6 +31,7 @@ export default function TaskDetail({ id }: { id: string }) {
   const others = useAsync(fetchTasks, [])
   const [err, setErr] = useState<string | null>(null)
   const [sheet, setSheet] = useState<null | 'retour' | 'livrer' | 'bloquer' | 'reviser'>(null)
+  const [returnFrom, setReturnFrom] = useState<DelayCause>('production')
 
   if (d.error) return <ErrorBox error={d.error} onRetry={d.reload} />
   if (!d.data) return <Loading />
@@ -46,6 +47,7 @@ export default function TaskDetail({ id }: { id: string }) {
   const now = new Date()
   const sugg = suggestUrgency(t, now, settings?.urgency_threshold_hours)
   const totalTime = d.data.time.reduce((s: number, x: any) => s + x.minutes, 0)
+  const chrono = stageTimes(t, d.data.events, now)
 
   return (
     <div className="space-y-4">
@@ -62,24 +64,33 @@ export default function TaskDetail({ id }: { id: string }) {
           {t.delivered_at && <Badge tone="mint">Livrée le {fmtDate(t.delivered_at, true)}</Badge>}
         </div>
 
-        {/* Étapes distinctes : fin du travail, soumission, validation interne, livraison */}
-        <ol className="mt-4 grid grid-cols-2 gap-2 text-xs md:grid-cols-4">
-          {[['Travail terminé', t.work_done_at], ['Soumis pour validation', t.submitted_at], ['Validation interne', t.internal_validated_at], ['Livraison finale', t.delivered_at]].map(([l, v], i) => (
-            <li key={i} className={`rounded-xl border p-2 ${v ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white/60 text-slate-500'}`}>
-              <div className="font-semibold">{i + 1}. {l}</div><div>{v ? fmtDate(v as string, true) : 'En attente'}</div>
+        {/* Étapes : reçue → travail terminé → vérification interne → (retouche) → transmise au client → (retouche) → clôturée */}
+        <ol className="mt-4 grid grid-cols-2 gap-2 text-xs md:grid-cols-5">
+          {([
+            ['Reçue', t.received_at, true],
+            ['Travail terminé', t.work_done_at, !!t.work_done_at],
+            ['Vérification interne', t.internal_validated_at, !!t.internal_validated_at],
+            ['Transmise au client', chrono.sentToClientAt, !!chrono.sentToClientAt],
+            ['Clôturée', t.delivered_at, t.status === 'livree'],
+          ] as [string, string | null, boolean][]).map(([l, v, ok], i) => (
+            <li key={i} className={`rounded-xl border p-2 ${ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white/60 text-slate-500'}`}>
+              <div className="font-semibold">{i + 1}. {l}</div><div>{ok && v ? fmtDate(v, true) : 'En attente'}</div>
             </li>
           ))}
         </ol>
+        {(chrono.retouches > 0 || t.status === 'a_corriger') && (
+          <p className="mt-2 text-xs font-semibold text-rose-700">Retouches : {chrono.retouches}{t.status === 'a_corriger' ? ' · retouche en cours' : ''}</p>
+        )}
 
         {err && <div className="mt-3"><ErrorBox error={err} /></div>}
         <div className="no-print mt-4 flex flex-wrap gap-2">
-          {canEdit && ['a_planifier', 'a_faire'].includes(t.status) && <Button kind="primary" onClick={() => act({ status: 'en_cours' })}>Démarrer</Button>}
-          {canEdit && ['en_cours', 'a_corriger'].includes(t.status) && !t.work_done_at && <Button onClick={() => act({ work_done_at: new Date().toISOString() })}><CheckCircle2 className="size-4" />J’ai terminé le travail</Button>}
-          {canEdit && ['en_cours', 'a_corriger', 'a_faire'].includes(t.status) && <Button kind="primary" onClick={() => act({ status: 'en_validation' })}><Send className="size-4" />Soumettre pour validation</Button>}
-          {isManager && t.status === 'en_validation' && !t.internal_validated_at && <Button kind="primary" onClick={() => act({ internal_validated_at: new Date().toISOString() })}>Valider en interne</Button>}
-          {isManager && t.internal_validated_at && !['en_attente_client', 'livree'].includes(t.status) && <Button onClick={() => act({ status: 'en_attente_client' })}>Envoyer au client</Button>}
-          {isManager && !['livree', 'annulee'].includes(t.status) && <Button kind="primary" onClick={() => setSheet('livrer')}>Livrer / clôturer</Button>}
-          {isManager && ['en_validation', 'en_attente_client'].includes(t.status) && <Button kind="danger" onClick={() => setSheet('retour')}>Renvoyer en correction</Button>}
+          {canEdit && ['a_planifier', 'a_faire'].includes(t.status) && <Button kind="primary" onClick={() => act({ status: 'en_cours' })}>Démarrer la production</Button>}
+          {canEdit && ['en_cours', 'a_corriger'].includes(t.status) && <Button kind="primary" onClick={() => act({ status: 'en_validation' })}><CheckCircle2 className="size-4" />{t.status === 'a_corriger' ? 'Retouche terminée' : 'Travail terminé'}</Button>}
+          {isManager && t.status === 'en_validation' && <Button kind="primary" onClick={() => act(t.internal_validated_at ? { status: 'en_attente_client' } : { internal_validated_at: new Date().toISOString(), status: 'en_attente_client' })}><Send className="size-4" />Vérification OK · transmettre au client</Button>}
+          {isManager && t.status === 'en_validation' && <Button kind="danger" onClick={() => { setReturnFrom('production'); setSheet('retour') }}>Retouche nécessaire</Button>}
+          {isManager && t.status === 'en_attente_client' && <Button kind="primary" onClick={() => t.internal_validated_at ? act({ status: 'livree' }) : setSheet('livrer')}>Validée par le client · clôturer</Button>}
+          {isManager && t.status === 'en_attente_client' && <Button kind="danger" onClick={() => { setReturnFrom('client'); setSheet('retour') }}>Retouche demandée par le client</Button>}
+          {isManager && !['livree', 'annulee', 'en_attente_client'].includes(t.status) && <Button kind="ghost" onClick={() => setSheet('livrer')}>Clôturer directement</Button>}
           {canEdit && !['livree', 'annulee'].includes(t.status) && (t.blocked
             ? <Button onClick={() => act({ blocked: false })}><Unlock className="size-4" />Débloquer</Button>
             : <Button onClick={() => setSheet('bloquer')}><Lock className="size-4" />Signaler un blocage</Button>)}
@@ -111,6 +122,7 @@ export default function TaskDetail({ id }: { id: string }) {
           <Comments taskId={t.id} items={d.data.comments} reload={d.reload} />
         </div>
         <div className="space-y-4">
+          <StageChronos t={t} events={d.data.events} />
           <TimeBox taskId={t.id} items={d.data.time} total={totalTime} estimate={t.estimate_minutes} reload={d.reload} />
           <Links taskId={t.id} items={d.data.links} canEdit={canEdit} reload={d.reload} />
           <Files taskId={t.id} items={d.data.files} canEdit={canEdit} reload={d.reload} />
@@ -128,8 +140,8 @@ export default function TaskDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      <Sheet open={sheet === 'retour'} onClose={() => setSheet(null)} title="Renvoyer en correction">
-        <ReturnForm onSubmit={(cause) => act({ status: 'a_corriger', return_cause: cause })} />
+      <Sheet open={sheet === 'retour'} onClose={() => setSheet(null)} title="Demander une retouche">
+        <ReturnForm key={returnFrom} initial={returnFrom} onSubmit={(cause) => act({ status: 'a_corriger', return_cause: cause })} />
       </Sheet>
       <Sheet open={sheet === 'livrer'} onClose={() => setSheet(null)} title="Livraison finale">
         <DeliverForm validated={!!t.internal_validated_at} onSubmit={(proof) => act({ status: 'livree', delivery_proof: proof || t.delivery_proof })} />
@@ -264,14 +276,14 @@ function ReviseForm({ t, onSubmit }: { t: Task; onSubmit: (due: string | null, r
   )
 }
 
-function ReturnForm({ onSubmit }: { onSubmit: (c: DelayCause) => void }) {
-  const [c, setC] = useState<DelayCause>('production')
+function ReturnForm({ onSubmit, initial = 'production' }: { onSubmit: (c: DelayCause) => void; initial?: DelayCause }) {
+  const [c, setC] = useState<DelayCause>(initial)
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit(c) }}>
-      <Field label="Cause du retour" hint="Seules les erreurs de production comptent dans la qualité de l’exécutant.">
+      <Field label="Cause de la retouche" hint="Seules les erreurs de production comptent dans la qualité de l’exécutant.">
         <select className="input" value={c} onChange={(e) => setC(e.target.value as DelayCause)}>{Object.entries(CAUSE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       </Field>
-      <Button kind="danger" className="w-full">Renvoyer en correction</Button>
+      <Button kind="danger" className="w-full">Passer en retouche</Button>
     </form>
   )
 }
@@ -348,7 +360,7 @@ function TimeBox({ taskId, items, total, estimate, reload }: any) {
   const { profiles, profile } = useSession()
   const [min, setMin] = useState('60'), [day, setDay] = useState(new Date().toISOString().slice(0, 10)), [note, setNote] = useState('')
   return (
-    <Section title="Temps passé" action={<span className="text-sm font-semibold">{fmtMin(total)} <span className="font-normal text-slate-500">/ prévu {fmtMin(estimate)}</span></span>}>
+    <Section title="Temps de travail saisi (facultatif)" action={<span className="text-sm font-semibold">{fmtMin(total)} <span className="font-normal text-slate-500">/ prévu {fmtMin(estimate)}</span></span>}>
       <form className="grid grid-cols-[1fr_1fr_auto] gap-2" onSubmit={async (e) => {
         e.preventDefault()
         try { await q(supabase.from('time_entries').insert({ task_id: taskId, profile_id: profile!.id, minutes: +min, spent_on: day, note: note || null })); setNote(''); reload() } catch (er: any) { alert(er.message) }

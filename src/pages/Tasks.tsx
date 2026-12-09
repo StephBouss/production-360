@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Plus, Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, fetchTasks, updateTask } from '../lib/api'
+import { fetchRefs, fetchStatusEvents, fetchTasks, updateTask } from '../lib/api'
 import { useSession } from '../lib/session'
 import { STATUS_LABEL, OPEN_STATUSES, quadrant, isLate, localDateKey, effectiveDue, type TaskStatus, type Quadrant } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Button, Empty, ErrorBox, Loading, PageHeader, Segmented, cx } from '../components/ui'
-import { QuickCreate, TaskCard, taskMatches } from '../components/TaskBits'
+import { GlobalChronos, QuickCreate, TaskCard, taskMatches } from '../components/TaskBits'
 
 type View = 'liste' | 'kanban' | 'calendrier'
 
@@ -14,6 +14,7 @@ export default function Tasks() {
   const { profile, profiles, isManager, settings } = useSession()
   const tasks = useAsync(fetchTasks, [])
   const refs = useAsync(fetchRefs, [])
+  const events = useAsync(fetchStatusEvents, [])
   const [view, setView] = useState<View>('liste')
   const [search, setSearch] = useState('')
   const [who, setWho] = useState<string>(isManager ? 'all' : profile!.id)
@@ -66,12 +67,14 @@ export default function Tasks() {
         </div>
       </div>
 
+      {events.data && list.length > 0 && <GlobalChronos tasks={list} events={events.data} />}
+
       {tasks.error ? <ErrorBox error={tasks.error} onRetry={tasks.reload} /> : tasks.loading && !tasks.data ? <Loading /> :
         list.length === 0 ? <Empty title="Aucune tâche" hint="Aucune tâche ne correspond à ces filtres." action={<Button kind="primary" onClick={() => setCreating(true)}>Créer une tâche</Button>} /> :
         view === 'liste' ? (
-          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">{list.map((t) => <TaskCard key={t.id} t={t} refs={refs.data} />)}</div>
+          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">{list.map((t) => <TaskCard key={t.id} t={t} refs={refs.data} events={events.data?.[t.id] ?? (events.data ? [] : undefined)} />)}</div>
         ) : view === 'kanban' ? <Kanban tasks={list} onMove={async (t, s) => {
-          try { const u = await updateTask(t.id, { status: s }); tasks.setData((tasks.data ?? []).map((x) => (x.id === u.id ? u : x))) }
+          try { const u = await updateTask(t.id, { status: s }); tasks.setData((tasks.data ?? []).map((x) => (x.id === u.id ? u : x))); events.reload() }
           catch (e: any) { alert(e.message) }
         }} /> : <Calendar tasks={list} />}
 
@@ -80,7 +83,7 @@ export default function Tasks() {
   )
 }
 
-const KANBAN: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'en_attente_client', 'a_corriger', 'livree']
+const KANBAN: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client', 'livree']
 function Kanban({ tasks, onMove }: { tasks: Task[]; onMove: (t: Task, s: TaskStatus) => void }) {
   // Changement de statut via un sélecteur : fiable au doigt (pas de glisser-déposer). Les règles (livraison, validation) restent appliquées par le serveur.
   return (

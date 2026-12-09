@@ -26,11 +26,95 @@ export interface TaskLike {
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
-  a_planifier: 'À planifier', a_faire: 'À faire', en_cours: 'En cours', en_validation: 'En validation interne',
-  en_attente_client: 'En attente client', a_corriger: 'À corriger', livree: 'Livrée / clôturée',
+  a_planifier: 'Reçue · à planifier', a_faire: 'Reçue', en_cours: 'En production', en_validation: 'Vérification interne',
+  a_corriger: 'Retouche', en_attente_client: 'Transmise au client', livree: 'Clôturée',
   suspendue: 'Suspendue', annulee: 'Annulée',
 }
-export const OPEN_STATUSES: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'en_attente_client', 'a_corriger']
+export const OPEN_STATUSES: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client']
+
+// ───────── Temps écoulé par étape (calculé depuis l'historique des statuts) ─────────
+export type Stage = 'reception' | 'production' | 'verification' | 'retouche' | 'client' | 'pause'
+export const STAGE_OF: Partial<Record<TaskStatus, Stage>> = {
+  a_planifier: 'reception', a_faire: 'reception', en_cours: 'production', en_validation: 'verification',
+  a_corriger: 'retouche', en_attente_client: 'client', suspendue: 'pause',
+}
+export const STAGE_LABEL: Record<Stage, string> = {
+  reception: 'Reçue, avant démarrage', production: 'Production', verification: 'Vérification interne',
+  retouche: 'Retouches', client: 'Validation client', pause: 'Suspendue',
+}
+export interface StatusEvent { kind: string; at: string; data?: { avant?: string; apres?: string } | null }
+export interface StageTimes {
+  seconds: Record<Stage, number>
+  minutes: Record<Stage, number>
+  totalSeconds: number     // de la réception à la clôture (ou maintenant)
+  total: number            // idem, en minutes
+  current: Stage | null    // étape dont le chronomètre tourne (null si clôturée / annulée)
+  retouches: number        // nombre de passages en retouche
+  sentToClientAt: string | null
+  closed: boolean
+}
+
+const emptyStages = (): Record<Stage, number> => ({ reception: 0, production: 0, verification: 0, retouche: 0, client: 0, pause: 0 })
+
+export function stageTimes(
+  t: { status: TaskStatus; received_at: string; delivered_at?: string | null },
+  events: StatusEvent[], now: Date = new Date(),
+): StageTimes {
+  const seconds = emptyStages()
+  const changes = events.filter((e) => e.kind === 'statut' && e.data?.apres)
+    .slice().sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  const start = Date.parse(t.received_at)
+  let status = (changes[0]?.data?.avant ?? t.status) as TaskStatus
+  let from = start
+  let retouches = 0
+  let sentToClientAt: string | null = null
+  let end: number | null = null
+  const add = (s: TaskStatus, a: number, b: number) => {
+    const st = STAGE_OF[s]
+    if (st && b > a) seconds[st] += Math.floor((b - a) / 1000)
+  }
+  for (const e of changes) {
+    const at = Math.max(Date.parse(e.at), start)
+    const next = e.data!.apres as TaskStatus
+    add(status, from, at)
+    if (next === 'a_corriger') retouches++
+    if (next === 'en_attente_client') sentToClientAt = e.at
+    status = next; from = at
+    if (next === 'livree' || next === 'annulee') { end = at; break }
+  }
+  const closed = t.status === 'livree' || t.status === 'annulee'
+  if (end === null) {
+    end = closed ? Math.max(Date.parse(t.delivered_at ?? '') || from, from) : Math.max(now.getTime(), from)
+    add(status, from, end)
+  }
+  const minutes = emptyStages()
+  for (const k of Object.keys(seconds) as Stage[]) minutes[k] = Math.round(seconds[k] / 60)
+  const totalSeconds = Math.max(0, Math.floor((end - start) / 1000))
+  return {
+    seconds, minutes, totalSeconds, total: Math.round(totalSeconds / 60),
+    current: closed ? null : STAGE_OF[t.status] ?? null, retouches, sentToClientAt, closed,
+  }
+}
+
+/** Additionne les chronomètres de plusieurs tâches (vue globale). */
+export function sumStageTimes(list: StageTimes[]): { seconds: Record<Stage, number>; totalSeconds: number; running: number } {
+  const seconds = emptyStages()
+  let totalSeconds = 0, running = 0
+  for (const r of list) {
+    for (const k of Object.keys(seconds) as Stage[]) seconds[k] += r.seconds[k]
+    totalSeconds += r.totalSeconds
+    if (r.current) running++
+  }
+  return { seconds, totalSeconds, running }
+}
+
+/** Affichage chronomètre : 2 j 03:12:45 */
+export function fmtChrono(sec: number): string {
+  const s = Math.max(0, Math.floor(sec))
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), x = s % 60
+  const hms = [h, m, x].map((n) => String(n).padStart(2, '0')).join(':')
+  return d ? `${d} j ${hms}` : hms
+}
 export const CAUSE_LABEL: Record<DelayCause, string> = {
   production: 'Erreur / retard de production', client: 'Validation ou retour client', brief: 'Modification du brief',
   dependance: 'Dépendance indisponible', autre_personne: 'Attente d’une autre personne',

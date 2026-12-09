@@ -1,5 +1,6 @@
 import { supabase, q } from './supabase'
 import type { Client, Deliverable, Project, ServiceLine, ServiceType, Task } from './types'
+import type { StatusEvent } from './metrics'
 
 export const fetchTasks = () => q(supabase.from('tasks').select('*').order('created_at', { ascending: false })) as Promise<Task[]>
 export const fetchReturns = () => q(supabase.from('task_returns').select('task_id, cause, at')) as Promise<{ task_id: string; cause: any; at: string }[]>
@@ -33,4 +34,17 @@ export const isoToLocalInput = (s: string | null) => {
   if (!s) return ''
   const d = new Date(s); const off = d.getTimezoneOffset() * 60000
   return new Date(d.getTime() - off).toISOString().slice(0, 16)
+}
+
+/** Historique des changements de statut, groupé par tâche (sert aux chronomètres par étape). */
+export async function fetchStatusEvents(): Promise<Record<string, StatusEvent[]>> {
+  const out: Record<string, StatusEvent[]> = {}
+  const page = 1000
+  for (let from = 0; ; from += page) {
+    const rows = await q(supabase.from('task_events').select('task_id, kind, at, data')
+      .eq('kind', 'statut').order('at').order('id').range(from, from + page - 1)) as any[]
+    for (const r of rows) (out[r.task_id] ??= []).push(r)
+    if (rows.length < page) break
+  }
+  return out
 }
