@@ -278,7 +278,22 @@ describe('membres et prestataires', () => {
   })
   it('une inscription ne peut pas s’attribuer de droits via user_metadata', async () => {
     await sys(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'malin@test.ga', '{"full_name":"Malin","p360_role":"admin","p360_finance":"write"}')`, [BAD])
-    expect((await sys(`select role, finance from profiles where id = $1`, [BAD]))[0]).toEqual({ role: 'member', finance: 'none' })
+    expect((await sys(`select role, finance, weekly_capacity_minutes from profiles where id = $1`, [BAD]))[0])
+      .toEqual({ role: 'member', finance: 'none', weekly_capacity_minutes: 2400 })
+  })
+  it('app_metadata écrit après l’insertion (comme Supabase Auth) : le profil est synchronisé', async () => {
+    const LATE = '00000000-0000-0000-0000-0000000000e3'
+    await sys(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'tardif@test.ga', '{"full_name":"Tardif"}')`, [LATE])
+    await sys(`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"provider":"email"}' where id = $1`, [LATE])
+    expect((await sys(`select role, weekly_capacity_minutes from profiles where id = $1`, [LATE]))[0])
+      .toEqual({ role: 'member', weekly_capacity_minutes: 2400 })
+    await sys(`update auth.users set raw_app_meta_data = raw_app_meta_data || '{"p360_role":"manager","p360_finance":"read","p360_capacity_minutes":1500}' where id = $1`, [LATE])
+    expect((await sys(`select role, finance, weekly_capacity_minutes from profiles where id = $1`, [LATE]))[0])
+      .toEqual({ role: 'manager', finance: 'read', weekly_capacity_minutes: 1500 })
+    // le garde-fou reste actif hors synchronisation
+    await as(MANAGER, `update profiles set role = 'admin' where id = $1`, [LATE]).catch(() => null)
+    await expect(sys(`update profiles set role = 'admin' where id = $1`, [LATE])).rejects.toThrow(/administrateur/)
+    expect((await sys(`select role from profiles where id = $1`, [LATE]))[0].role).toBe('manager')
   })
   it('objectif avec unité', async () => {
     const [o] = await as(MANAGER, `insert into objectives (profile_id, label, unit, target, current, period_start, period_end)
