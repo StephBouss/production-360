@@ -8,6 +8,7 @@ import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, type D
 import type { Task } from '../lib/types'
 import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, fmtDate, fmtMin } from '../components/ui'
 import { QualifySection, StageChronos } from '../components/TaskBits'
+import { TaskBillingSection } from '../components/Billing'
 
 async function loadAll(id: string) {
   const [task, checklist, deps, comments, links, files, time, events, contributors] = await Promise.all([
@@ -123,6 +124,7 @@ export default function TaskDetail({ id }: { id: string }) {
         </div>
         <div className="space-y-4">
           <StageChronos t={t} events={d.data.events} />
+          <TaskBillingSection task={t} refs={refs.data} />
           <TimeBox taskId={t.id} items={d.data.time} total={totalTime} estimate={t.estimate_minutes} reload={d.reload} />
           <Links taskId={t.id} items={d.data.links} canEdit={canEdit} reload={d.reload} />
           <Files taskId={t.id} items={d.data.files} canEdit={canEdit} reload={d.reload} />

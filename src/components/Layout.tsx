@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Home, ListTodo, Grid2x2, CalendarDays, FileBarChart, MoreHorizontal, Building2, Wallet, Users, Settings, LogOut, WifiOff } from 'lucide-react'
+import { Home, ListTodo, FolderKanban, Grid2x2, CalendarDays, FileBarChart, MoreHorizontal, Building2, Wallet, Users, Settings, LogOut, WifiOff } from 'lucide-react'
 import { useSession } from '../lib/session'
 import { useOnline } from '../lib/useAsync'
 import { supabase } from '../lib/supabase'
@@ -24,6 +24,7 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
     { href: '/rapports', label: 'Rapports', icon: FileBarChart },
   ]
   const more = [
+    { href: '/projets', label: 'Projets & campagnes', icon: FolderKanban, show: true },
     { href: '/clients', label: 'Clients & prestations', icon: Building2, show: true },
     { href: '/finances', label: 'Finances', icon: Wallet, show: financeRead },
     { href: '/equipe', label: 'Équipe', icon: Users, show: true },
@@ -71,7 +72,7 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
         <div className="grid grid-cols-6">
           {[...main, { href: '/plus', label: 'Plus', icon: MoreHorizontal }].map((m) => {
-            const active = m.href === '/plus' ? ['/plus', '/clients', '/finances', '/equipe', '/parametres'].some(is) : is(m.href)
+            const active = m.href === '/plus' ? ['/plus', '/projets', '/clients', '/finances', '/equipe', '/parametres'].some(is) : is(m.href)
             return (
               <a key={m.href} href={`#${m.href}`} className={cx('flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', active ? 'text-brand-600' : 'text-slate-500')}>
                 <m.icon className={cx('size-5', active && 'stroke-[2.4]')} />{m.label}
@@ -95,6 +96,7 @@ function NavItem({ href, label, icon: Icon, active }: { href: string; label: str
 export function MorePage() {
   const { isManager, financeRead, profile } = useSession()
   const items = [
+    { href: '/projets', label: 'Projets & campagnes', hint: 'Tâches regroupées, avancement, ce que ça rapporte', icon: FolderKanban, show: true },
     { href: '/clients', label: 'Clients & prestations', hint: 'Clients, projets, prestations, livrables', icon: Building2, show: true },
     { href: '/finances', label: 'Finances', hint: 'Factures, règlements, coûts, marge', icon: Wallet, show: financeRead },
     { href: '/equipe', label: 'Équipe', hint: 'Collaborateurs, charge, évaluations', icon: Users, show: true },

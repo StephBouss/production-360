@@ -12,6 +12,7 @@ import Reports from './pages/Reports'
 import ReportView from './pages/ReportView'
 import Clients from './pages/Clients'
 import Finance from './pages/Finance'
+import Projects, { ProjectDetail } from './pages/Projects'
 import Team from './pages/Team'
 import SettingsPage from './pages/Settings'
 
@@ -32,6 +33,8 @@ function Routes() {
   else if (path === '/rapports') page = <Reports />
   else if ((m = match('/rapports/:id', path))) page = <ReportView id={m.id} />
   else if (path === '/plus') page = <MorePage />
+  else if (path === '/projets') page = <Projects />
+  else if ((m = match('/projets/:id', path))) page = <ProjectDetail id={m.id} />
   else if (path === '/clients') page = <Clients />
   else if (path === '/finances') page = <Finance />
   else if (path === '/equipe') page = <Team />

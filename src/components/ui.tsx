@@ -45,6 +45,7 @@ const TONES: Record<string, string> = {
   rose: 'bg-rose-50 text-rose-700 ring-rose-200', amber: 'bg-amber-50 text-amber-800 ring-amber-200',
   slate: 'bg-slate-100 text-slate-700 ring-slate-200', zinc: 'bg-white text-slate-500 ring-slate-300 ring-dashed',
   sky: 'bg-sky-50 text-sky-700 ring-sky-200', yellow: 'bg-yellow-50 text-yellow-900 ring-yellow-300',
+  violet: 'bg-violet-50 text-violet-700 ring-violet-200',
 }
 export function Badge({ children, tone = 'slate', className }: { children: ReactNode; tone?: string; className?: string }) {
   return <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1', TONES[tone], className)}>{children}</span>

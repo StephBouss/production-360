@@ -3,7 +3,8 @@ import { Plus } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, projectLabel } from '../lib/api'
+import { fetchRefs, fetchTasks, projectLabel } from '../lib/api'
+import { DocForm, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
 import { formatXAF, zonedToUtc, localDateKey } from '../lib/metrics'
 import { Badge, Bars, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, fmtDate } from '../components/ui'
 import { parseXaf } from './Clients'
@@ -29,8 +30,8 @@ export default function Finance() {
     return monthPeriod(y, m, tz)
   })
   const [idx, setIdx] = useState(0)
-  const [tab, setTab] = useState<'factures' | 'encaissements' | 'couts'>('factures')
-  const [form, setForm] = useState<null | 'facture' | 'encaissement' | 'cout'>(null)
+  const [tab, setTab] = useState<'devis' | 'factures' | 'encaissements' | 'couts'>('factures')
+  const [form, setForm] = useState<null | 'devis' | 'facture' | 'encaissement' | 'cout'>(null)
   const P = months[idx]
 
   const summary = useAsync(async () => {
@@ -43,13 +44,17 @@ export default function Finance() {
   const refs = useAsync(fetchRefs, [])
   const rows = useAsync(async () => {
     if (!financeRead) return null
-    const [inv, pay, dc] = await Promise.all([
+    const [inv, quo, links, pay, dc] = await Promise.all([
       q(supabase.from('invoices').select('*').gte('issued_on', P.startDate).lt('issued_on', P.endDate).order('issued_on', { ascending: false })),
+      q(supabase.from('quotes').select('*').gte('issued_on', P.startDate).lt('issued_on', P.endDate).order('issued_on', { ascending: false })),
+      q(supabase.from('task_billing').select('invoice_id, quote_id')),
       q(supabase.from('payments').select('*').gte('received_on', P.startDate).lt('received_on', P.endDate).order('received_on', { ascending: false })),
       q(supabase.from('direct_costs').select('*').gte('incurred_on', P.startDate).lt('incurred_on', P.endDate).order('incurred_on', { ascending: false })),
     ])
-    return { inv: inv as any[], pay: pay as any[], dc: dc as any[] }
+    const count = (k: 'invoice_id' | 'quote_id', id: string) => (links as any[]).filter((l) => l[k] === id).length
+    return { inv: inv as any[], quo: quo as any[], pay: pay as any[], dc: dc as any[], count }
   }, [idx, financeRead])
+  const tasks = useAsync(fetchTasks, [])
 
   if (!financeRead) return <Empty title="Accès réservé" hint="Les finances ne sont visibles que des profils disposant d'un droit de lecture financière." />
   const f = summary.data?.current
@@ -96,14 +101,24 @@ export default function Finance() {
       )}
 
       <Section title="Mouvements du mois" action={financeWrite && (
-        <Button kind="primary" onClick={() => setForm(tab === 'factures' ? 'facture' : tab === 'encaissements' ? 'encaissement' : 'cout')}><Plus className="size-4" /> Ajouter</Button>)}>
-        <Segmented value={tab} onChange={setTab} options={[{ value: 'factures', label: 'Factures & avoirs' }, { value: 'encaissements', label: 'Encaissements' }, { value: 'couts', label: 'Coûts directs' }]} />
+        <Button kind="primary" onClick={() => setForm(tab === 'devis' ? 'devis' : tab === 'factures' ? 'facture' : tab === 'encaissements' ? 'encaissement' : 'cout')}><Plus className="size-4" /> Ajouter</Button>)}>
+        <Segmented value={tab} onChange={setTab} options={[{ value: 'devis', label: 'Devis' }, { value: 'factures', label: 'Factures & avoirs' }, { value: 'encaissements', label: 'Encaissements' }, { value: 'couts', label: 'Coûts directs' }]} />
         {rows.loading ? <Loading /> : rows.error ? <ErrorBox error={rows.error} onRetry={rows.reload} /> : (
           <ul className="divide-y divide-slate-100 text-sm">
+            {tab === 'devis' && (rows.data!.quo.length === 0 ? <li className="py-3 text-slate-500">Aucun devis ce mois-ci.</li> :
+              rows.data!.quo.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
+                <Badge tone={QUOTE_TONE[x.status as keyof typeof QUOTE_TONE]}>Devis · {QUOTE_STATUS[x.status as keyof typeof QUOTE_STATUS]}</Badge><b>{x.number}</b>
+                <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.issued_on)}</span>
+                <TaskCount n={rows.data!.count('quote_id', x.id)} />
+                {financeWrite && <select className="input !min-h-8 !w-auto text-xs" value={x.status} aria-label="Statut du devis"
+                  onChange={async (e) => { await q(supabase.from('quotes').update({ status: e.target.value }).eq('id', x.id)); rows.reload() }}>
+                  {Object.entries(QUOTE_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
+                <span className="ml-auto">{formatXAF(Number(x.amount_ht))} HT · TVA {formatXAF(Number(x.tax_amount))}</span></li>))}
             {tab === 'factures' && (rows.data!.inv.length === 0 ? <li className="py-3 text-slate-500">Aucune facture ce mois-ci.</li> :
               rows.data!.inv.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
                 {x.is_credit_note ? <Badge tone="rose">Avoir</Badge> : <Badge tone="indigo">Facture</Badge>}<b>{x.number}</b>
                 <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.issued_on)}</span>
+                <TaskCount n={rows.data!.count('invoice_id', x.id)} />
                 <span className="ml-auto">{x.is_credit_note ? '−' : ''}{formatXAF(Number(x.amount_ht))} HT · TVA {formatXAF(Number(x.tax_amount))}</span></li>))}
             {tab === 'encaissements' && (rows.data!.pay.length === 0 ? <li className="py-3 text-slate-500">Aucun encaissement ce mois-ci.</li> :
               rows.data!.pay.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
@@ -118,12 +133,15 @@ export default function Finance() {
         )}
       </Section>
 
-      <Sheet open={!!form} onClose={() => setForm(null)} title={form === 'facture' ? 'Facture ou avoir' : form === 'encaissement' ? 'Encaissement ou remboursement' : 'Coût direct'}>
-        {form && refs.data && <MovementForm kind={form} refs={refs.data} today={today} onDone={() => { setForm(null); reload() }} />}
+      <Sheet open={!!form} onClose={() => setForm(null)} title={form === 'devis' ? 'Nouveau devis' : form === 'facture' ? 'Facture ou avoir' : form === 'encaissement' ? 'Encaissement ou remboursement' : 'Coût direct'}>
+        {(form === 'devis' || form === 'facture') && refs.data && <DocForm key={form} kind={form} refs={refs.data} tasks={tasks.data ?? []} onDone={() => { setForm(null); reload() }} />}
+        {(form === 'encaissement' || form === 'cout') && refs.data && <MovementForm kind={form} refs={refs.data} today={today} onDone={() => { setForm(null); reload() }} />}
       </Sheet>
     </div>
   )
 }
+
+const TaskCount = ({ n }: { n: number }) => <Badge tone={n ? 'violet' : 'slate'}>{n ? `${n} tâche${n > 1 ? 's' : ''}` : 'Aucune tâche'}</Badge>
 
 function Ind({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (

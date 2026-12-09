@@ -104,10 +104,10 @@ export function QualifySection({ t, canEdit, onApply }: { t: Task; canEdit: bool
 }
 
 /** Création rapide : titre, projet, personne, échéance, puis questions qui classent la tâche (Eisenhower). */
-export function QuickCreate({ open, onClose, refs, onCreated }: { open: boolean; onClose: () => void; refs: Refs | null; onCreated: (t: Task) => void }) {
+export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }: { open: boolean; onClose: () => void; refs: Refs | null; onCreated: (t: Task) => void; defaultProjectId?: string }) {
   const { profiles, profile, isManager, settings } = useSession()
   const th = settings?.urgency_threshold_hours ?? 48
-  const [f, setF] = useState({ title: '', project_id: '', assignee_id: profile?.id ?? '', due: '', urgency: '', importance: '' })
+  const [f, setF] = useState({ title: '', project_id: defaultProjectId ?? '', assignee_id: profile?.id ?? '', due: '', urgency: '', importance: '' })
   const [answers, setAnswers] = useState<QualifAnswers>({})
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ task: Task; prios: ReturnType<typeof topPriorities> } | null>(null)

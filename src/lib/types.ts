@@ -23,7 +23,10 @@ export interface Task extends TaskLike {
   recurrence: 'aucune' | 'quotidienne' | 'hebdomadaire' | 'mensuelle'; created_at: string; updated_at: string
 }
 export interface Client { id: string; name: string; contact: string | null; is_internal: boolean }
-export interface Project { id: string; client_id: string; name: string; reference: string | null; archived: boolean }
+export interface Project {
+  id: string; client_id: string; name: string; reference: string | null; archived: boolean
+  kind: 'projet' | 'campagne'; parent_id: string | null; description: string | null; start_on: string | null; end_on: string | null
+}
 export interface ServiceType { id: string; name: string; is_internal: boolean; active: boolean; position: number }
 export interface ServiceLine {
   id: string; project_id: string; service_type_id: string; label: string; status: 'devis' | 'acceptee' | 'annulee'

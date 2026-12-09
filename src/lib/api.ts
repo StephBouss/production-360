@@ -1,6 +1,6 @@
 import { supabase, q } from './supabase'
 import type { Client, Deliverable, Project, ServiceLine, ServiceType, Task } from './types'
-import type { StatusEvent } from './metrics'
+import type { StatusEvent, BillingLink, InvoiceDoc, QuoteDoc } from './metrics'
 
 export const fetchTasks = () => q(supabase.from('tasks').select('*').order('created_at', { ascending: false })) as Promise<Task[]>
 export const fetchReturns = () => q(supabase.from('task_returns').select('task_id, cause, at')) as Promise<{ task_id: string; cause: any; at: string }[]>
@@ -21,7 +21,9 @@ export const projectLabel = (r: Refs | null, id: string | null) => {
   const p = r.projects.find((x) => x.id === id)
   if (!p) return null
   const c = r.clients.find((x) => x.id === p.client_id)
-  return c ? `${c.name} · ${p.name}` : p.name
+  const parent = p.parent_id ? r.projects.find((x) => x.id === p.parent_id) : null
+  const name = p.kind === 'campagne' ? `Campagne ${p.name}` : parent ? `${parent.name} › ${p.name}` : p.name
+  return c ? `${c.name} · ${name}` : name
 }
 
 export async function updateTask(id: string, patch: Partial<Task>) {
@@ -47,4 +49,16 @@ export async function fetchStatusEvents(): Promise<Record<string, StatusEvent[]>
     if (rows.length < page) break
   }
   return out
+}
+
+/** Factures, devis et leurs rattachements aux tâches (profils avec droit de lecture financière). */
+export interface Billing { invoices: InvoiceDoc[]; quotes: QuoteDoc[]; links: BillingLink[] }
+export async function fetchBilling(): Promise<Billing> {
+  const [invoices, quotes, links] = await Promise.all([
+    q(supabase.from('invoices').select('*').order('issued_on', { ascending: false })),
+    q(supabase.from('quotes').select('*').order('issued_on', { ascending: false })),
+    q(supabase.from('task_billing').select('*')),
+  ])
+  const num = (x: any) => ({ ...x, amount_ht: Number(x.amount_ht), tax_amount: x.tax_amount === undefined ? undefined : Number(x.tax_amount) })
+  return { invoices: (invoices ?? []).map(num), quotes: (quotes ?? []).map(num), links: (links ?? []).map((l: any) => ({ ...l, amount_ht: Number(l.amount_ht) })) } as Billing
 }

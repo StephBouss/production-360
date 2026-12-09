@@ -434,3 +434,45 @@ export function localDateKey(d: Date, tz = 'Africa/Libreville') {
   const p = zonedParts(d, tz)
   return ymd(p.y, p.m, p.d)
 }
+
+// ───────── Facturation des tâches, projets et campagnes ─────────
+export type QuoteStatus = 'brouillon' | 'envoye' | 'accepte' | 'refuse'
+export interface InvoiceDoc { id: string; project_id: string; number: string; amount_ht: number; tax_amount: number; issued_on: string; is_credit_note: boolean }
+export interface QuoteDoc { id: string; project_id: string; number: string; amount_ht: number; tax_amount: number; issued_on: string; status: QuoteStatus; valid_until: string | null }
+export interface BillingLink { id: string; task_id: string; invoice_id: string | null; quote_id: string | null; amount_ht: number }
+export interface Earnings { invoiced: number; quoted: number }
+
+/**
+ * Ce que rapporte chaque tâche : facturé = parts des factures (avoirs déduits),
+ * devisé = parts des devis non refusés.
+ */
+export function taskEarnings(links: BillingLink[], invoices: InvoiceDoc[], quotes: QuoteDoc[]): Record<string, Earnings> {
+  const inv = new Map(invoices.map((x) => [x.id, x])), quo = new Map(quotes.map((x) => [x.id, x]))
+  const out: Record<string, Earnings> = {}
+  for (const l of links) {
+    const e = (out[l.task_id] ??= { invoiced: 0, quoted: 0 })
+    const a = Number(l.amount_ht)
+    if (l.invoice_id) { const d = inv.get(l.invoice_id); if (d) e.invoiced += d.is_credit_note ? -a : a }
+    else if (l.quote_id) { const d = quo.get(l.quote_id); if (d && d.status !== 'refuse') e.quoted += a }
+  }
+  return out
+}
+
+/** Un projet et, pour une campagne, ses projets rattachés. */
+export function projectFamily(projects: { id: string; parent_id?: string | null }[], id: string): string[] {
+  return [id, ...projects.filter((p) => p.parent_id === id).map((p) => p.id)]
+}
+
+/** Totaux d'un ensemble de projets : facturé net, devisé (hors refusés), devis acceptés. */
+export function projectEarnings(ids: string[], invoices: InvoiceDoc[], quotes: QuoteDoc[]) {
+  const s = new Set(ids)
+  const invoiced = invoices.filter((x) => s.has(x.project_id)).reduce((a, x) => a + (x.is_credit_note ? -1 : 1) * Number(x.amount_ht), 0)
+  const q = quotes.filter((x) => s.has(x.project_id) && x.status !== 'refuse')
+  return { invoiced, quoted: q.reduce((a, x) => a + Number(x.amount_ht), 0), accepted: q.filter((x) => x.status === 'accepte').reduce((a, x) => a + Number(x.amount_ht), 0) }
+}
+
+/** Montant restant d'un document après les parts déjà attribuées aux tâches. */
+export function unallocated(doc: { id: string; amount_ht: number }, links: BillingLink[], kind: 'invoice' | 'quote') {
+  const used = links.filter((l) => (kind === 'invoice' ? l.invoice_id : l.quote_id) === doc.id).reduce((a, l) => a + Number(l.amount_ht), 0)
+  return Number(doc.amount_ht) - used
+}

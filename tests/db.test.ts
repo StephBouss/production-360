@@ -218,3 +218,40 @@ describe('rapports', () => {
     expect(f.f.marge_incomplete).toBe(true) // coûts non confirmés
   })
 })
+
+describe('campagnes et facturation des tâches', () => {
+  let client: string, campaign: string, project: string, task: string, invoice: string, quote: string
+  beforeAll(async () => {
+    ;[{ id: client }] = await as(ADMIN, `insert into clients (name) values ('Client C') returning id`)
+    ;[{ id: campaign }] = await as(MANAGER, `insert into projects (client_id, name, kind) values ($1, 'Campagne Noël', 'campagne') returning id`, [client])
+    ;[{ id: project }] = await as(MANAGER, `insert into projects (client_id, name, parent_id) values ($1, 'Affichage', $2) returning id`, [client, campaign])
+    ;[{ id: task }] = await as(MANAGER, `insert into tasks (title, project_id, assignee_id) values ('Affiche 4x3', $1, $2) returning id`, [project, ALICE])
+    ;[{ id: invoice }] = await as(ADMIN, `insert into invoices (project_id, number, amount_ht, issued_on) values ($1, 'F-C-1', 500000, current_date) returning id`, [project])
+    ;[{ id: quote }] = await as(ADMIN, `insert into quotes (project_id, number, amount_ht, issued_on) values ($1, 'D-C-1', 800000, current_date) returning id`, [project])
+  })
+  it('un projet ne se rattache qu’à une campagne du même client', async () => {
+    await expect(as(MANAGER, `insert into projects (client_id, name, parent_id) values ($1, 'X', $2)`, [client, project])).rejects.toThrow(/campagne/)
+    const [{ id: other }] = await as(ADMIN, `insert into clients (name) values ('Autre') returning id`)
+    await expect(as(MANAGER, `insert into projects (client_id, name, parent_id) values ($1, 'Y', $2)`, [other, campaign])).rejects.toThrow(/même client/)
+    await expect(as(MANAGER, `update projects set kind = 'projet' where id = $1`, [campaign])).rejects.toThrow(/contient des projets/)
+  })
+  it('les parts des tâches ne dépassent pas le document', async () => {
+    await as(ADMIN, `insert into task_billing (task_id, invoice_id, amount_ht) values ($1, $2, 300000)`, [task, invoice])
+    await as(ADMIN, `insert into task_billing (task_id, quote_id, amount_ht) values ($1, $2, 800000)`, [task, quote])
+    const [{ id: t2 }] = await as(MANAGER, `insert into tasks (title, project_id) values ('Affiche abribus', $1) returning id`, [project])
+    await expect(as(ADMIN, `insert into task_billing (task_id, invoice_id, amount_ht) values ($1, $2, 200001)`, [t2, invoice])).rejects.toThrow(/dépasse/)
+    await as(ADMIN, `insert into task_billing (task_id, invoice_id, amount_ht) values ($1, $2, 200000)`, [t2, invoice])
+    await expect(as(ADMIN, `update invoices set amount_ht = 400000 where id = $1`, [invoice])).rejects.toThrow(/inférieur/)
+    await expect(as(ADMIN, `insert into task_billing (task_id, invoice_id, quote_id, amount_ht) values ($1, $2, $3, 1)`, [t2, invoice, quote])).rejects.toThrow()
+  })
+  it('montants : lecture seule pour « read », invisibles pour un collaborateur', async () => {
+    expect(await as(MANAGER, `select * from task_billing`)).toHaveLength(3)
+    expect(await as(MANAGER, `update quotes set status = 'accepte' returning *`)).toHaveLength(0)
+    expect(await as(ALICE, `select * from task_billing`)).toHaveLength(0)
+    expect(await as(ALICE, `select * from quotes`)).toHaveLength(0)
+  })
+  it('supprimer la facture retire ses rattachements', async () => {
+    await as(ADMIN, `delete from invoices where id = $1`, [invoice])
+    expect(await sys(`select * from task_billing where invoice_id = $1`, [invoice])).toHaveLength(0)
+  })
+})

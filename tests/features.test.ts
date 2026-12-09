@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyFromAnswers, scoreLevel, globalScore, computeStats, weeklyPeriod, stageTimes, sumStageTimes, fmtChrono, workingSeconds, isWorkingNow } from '../src/lib/metrics'
+import { classifyFromAnswers, scoreLevel, globalScore, computeStats, weeklyPeriod, stageTimes, sumStageTimes, fmtChrono, workingSeconds, isWorkingNow, taskEarnings, projectFamily, projectEarnings, unallocated } from '../src/lib/metrics'
 import { easter, gabonHolidays } from '../src/lib/holidays'
 
 describe('classement automatique par questions', () => {
@@ -134,5 +134,37 @@ describe('pause déjeuner', () => {
     // 11:30 → 13:30 local = 1 h (30 min avant + 30 min après la pause)
     expect(workingSeconds(Date.parse('2026-12-08T10:30:00Z'), Date.parse('2026-12-08T12:30:00Z'), w)).toBe(3600)
     expect(isWorkingNow(new Date('2026-12-08T11:30:00Z'), w)).toBe(false)
+  })
+})
+
+describe('facturation des tâches et campagnes', () => {
+  const inv = [
+    { id: 'f1', project_id: 'p1', number: 'F1', amount_ht: 500000, tax_amount: 0, issued_on: '2026-12-01', is_credit_note: false },
+    { id: 'a1', project_id: 'p1', number: 'A1', amount_ht: 50000, tax_amount: 0, issued_on: '2026-12-02', is_credit_note: true },
+  ]
+  const quo = [
+    { id: 'd1', project_id: 'p2', number: 'D1', amount_ht: 900000, tax_amount: 0, issued_on: '2026-12-01', status: 'accepte' as const, valid_until: null },
+    { id: 'd2', project_id: 'p1', number: 'D2', amount_ht: 100000, tax_amount: 0, issued_on: '2026-12-01', status: 'refuse' as const, valid_until: null },
+  ]
+  const links = [
+    { id: 'l1', task_id: 't1', invoice_id: 'f1', quote_id: null, amount_ht: 300000 },
+    { id: 'l2', task_id: 't1', invoice_id: 'a1', quote_id: null, amount_ht: 50000 },
+    { id: 'l3', task_id: 't1', invoice_id: null, quote_id: 'd1', amount_ht: 400000 },
+    { id: 'l4', task_id: 't2', invoice_id: null, quote_id: 'd2', amount_ht: 100000 },
+  ]
+  it('une tâche : facturé net des avoirs, devis refusés exclus', () => {
+    const e = taskEarnings(links, inv, quo)
+    expect(e.t1).toEqual({ invoiced: 250000, quoted: 400000 })
+    expect(e.t2).toEqual({ invoiced: 0, quoted: 0 })
+  })
+  it('une campagne additionne ses projets', () => {
+    const projects = [{ id: 'c' }, { id: 'p1', parent_id: 'c' }, { id: 'p2', parent_id: 'c' }, { id: 'p3' }]
+    const fam = projectFamily(projects, 'c')
+    expect(fam).toEqual(['c', 'p1', 'p2'])
+    expect(projectEarnings(fam, inv, quo)).toEqual({ invoiced: 450000, quoted: 900000, accepted: 900000 })
+  })
+  it('reste à attribuer sur un document', () => {
+    expect(unallocated(inv[0], links, 'invoice')).toBe(200000)
+    expect(unallocated(quo[0], links, 'quote')).toBe(500000)
   })
 })
