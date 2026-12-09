@@ -6,3 +6,4 @@ dist
 .supabase/
 supabase/.temp/
 *.tsbuildinfo
+.playwright-mcp/
