@@ -106,7 +106,7 @@ export const QUADRANTS: Record<Quadrant, { title: string; action: string; tone: 
   Q2: { title: 'Important, non urgent', action: 'Planifier', tone: 'mint' },
   Q3: { title: 'Urgent, peu important', action: 'Déléguer ou négocier', tone: 'yellow' },
   Q4: { title: 'Ni urgent ni important', action: 'Réexaminer ou reporter', tone: 'slate' },
-  A_QUALIFIER: { title: 'À qualifier', action: 'Compléter urgence et importance', tone: 'indigo' },
+  A_QUALIFIER: { title: 'À qualifier', action: 'Compléter urgence et importance', tone: 'zinc' },
 }
 
 export function effectiveDue(t: Pick<TaskLike, 'due_initial' | 'due_revised'>): Date | null {

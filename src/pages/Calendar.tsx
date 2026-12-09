@@ -11,10 +11,10 @@ import { QuickCreate, TaskCard } from '../components/TaskBits'
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
-const DOT: Record<Quadrant, string> = { Q1: 'bg-rose-500', Q2: 'bg-emerald-500', Q3: 'bg-yellow-400', Q4: 'bg-slate-400', A_QUALIFIER: 'bg-brand-500' }
+const DOT: Record<Quadrant, string> = { Q1: 'bg-rose-500', Q2: 'bg-emerald-500', Q3: 'bg-yellow-400', Q4: 'bg-slate-400', A_QUALIFIER: 'bg-slate-200 ring-1 ring-slate-300' }
 const CHIP: Record<Quadrant, string> = {
   Q1: 'bg-rose-50 text-rose-800 ring-rose-200', Q2: 'bg-emerald-50 text-emerald-800 ring-emerald-200', Q3: 'bg-yellow-50 text-yellow-900 ring-yellow-300',
-  Q4: 'bg-slate-100 text-slate-700 ring-slate-200', A_QUALIFIER: 'bg-brand-50 text-brand-800 ring-brand-200',
+  Q4: 'bg-slate-100 text-slate-700 ring-slate-200', A_QUALIFIER: 'bg-slate-50 text-slate-500 ring-slate-200',
 }
 const pad = (n: number) => String(n).padStart(2, '0')
 const dueKey = (t: Task) => { const d = t.due_revised ?? t.due_initial; return d ? localDateKey(new Date(d)) : null }
@@ -112,7 +112,7 @@ export default function Calendar() {
             <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-500" />Q2 important</span>
             <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-yellow-400" />Q3 urgent</span>
             <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-slate-400" />Q4</span>
-            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-brand-500" />À qualifier</span>
+            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-slate-200 ring-1 ring-slate-300" />À qualifier</span>
             <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-violet-500" />Jour férié</span>
           </div>
         </section>
