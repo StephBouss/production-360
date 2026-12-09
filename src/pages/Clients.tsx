@@ -419,12 +419,12 @@ function DeliverablePanel({ d, fin, splits, isManager, financeRead, financeWrite
 function ClientMini({ k, financeRead }: { k: ReturnType<typeof clientKpis>; financeRead: boolean }) {
   if (k.prestations === 0 && k.tachesOuvertes === 0) return null
   return (
-    <div className="flex flex-wrap gap-1 px-1 pb-1 text-[11px]">
-      <Badge tone="sky">{k.acceptees}/{k.prestations} prestation(s) acceptée(s)</Badge>
-      {k.livrables > 0 && <Badge tone="mint">{k.livres}/{k.livrables} livré(s)</Badge>}
-      {k.tachesOuvertes > 0 && <Badge>{k.tachesOuvertes} tâche(s) ouvertes</Badge>}
-      {k.tachesEnRetard > 0 && <Badge tone="rose">{k.tachesEnRetard} en retard</Badge>}
-      {financeRead && k.resteAFacturerHt ? <Badge tone="amber">{formatXAF(k.resteAFacturerHt)} à facturer</Badge> : null}
+    <div className="flex flex-wrap gap-x-3 gap-y-0.5 px-1 pb-1 text-xs text-slate-500">
+      {k.prestations > 0 && <span>{k.acceptees}/{k.prestations} prestation{k.prestations > 1 ? 's' : ''} acceptée{k.acceptees > 1 ? 's' : ''}</span>}
+      {k.livrables > 0 && <span>{k.livres}/{k.livrables} livré{k.livres > 1 ? 's' : ''}</span>}
+      {k.tachesOuvertes > 0 && <span>{k.tachesOuvertes} tâche{k.tachesOuvertes > 1 ? 's' : ''} ouverte{k.tachesOuvertes > 1 ? 's' : ''}</span>}
+      {k.tachesEnRetard > 0 && <span className="font-medium text-rose-600">{k.tachesEnRetard} en retard</span>}
+      {financeRead && k.resteAFacturerHt ? <span className="text-amber-700">{formatXAF(k.resteAFacturerHt)} à facturer</span> : null}
     </div>
   )
 }

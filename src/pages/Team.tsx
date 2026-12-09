@@ -59,11 +59,11 @@ export default function Team() {
                 <div className="mt-1 text-xs text-slate-500">{w.open} tâche(s) ouvertes{w.sansEstimation > 0 && ` · ${w.sansEstimation} sans estimation`}</div>
               </div>
               {financeRead && <div className="text-xs text-slate-600">Coût horaire : {cost ? formatXAF(Number(cost.hourly_cost_xaf)) : 'non renseigné'}</div>}
-              <div className="flex flex-wrap gap-2">
-                <a href={`#/equipe/${p.id}`} className="inline-flex min-h-9 items-center rounded-xl bg-brand-50 px-3 text-sm font-medium text-brand-700 hover:bg-brand-100">Espace personnel</a>
-                {(isAdmin || financeWrite || p.id === profile?.id) && <Button onClick={() => setEdit(p)}>Modifier</Button>}
-                {isManager && p.id !== profile?.id && <Button onClick={() => setEvalFor(p)}>Évaluer</Button>}
-                {isManager && <Button kind="ghost" onClick={() => setObjFor(p)}>Objectif</Button>}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-sm font-medium">
+                <a href={`#/equipe/${p.id}`} className="min-h-9 content-center text-brand-700 hover:underline">Ouvrir</a>
+                {(isAdmin || financeWrite || p.id === profile?.id) && <button type="button" className="min-h-9 text-slate-600 hover:text-slate-900" onClick={() => setEdit(p)}>Modifier</button>}
+                {isManager && p.id !== profile?.id && <button type="button" className="min-h-9 text-slate-600 hover:text-slate-900" onClick={() => setEvalFor(p)}>Évaluer</button>}
+                {isManager && <button type="button" className="min-h-9 text-slate-600 hover:text-slate-900" onClick={() => setObjFor(p)}>Objectif</button>}
               </div>
             </Card>
           )

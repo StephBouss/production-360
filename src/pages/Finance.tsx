@@ -62,20 +62,19 @@ export default function Finance() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Finances" subtitle="Montants HT et TTC séparés, en FCFA entiers"
+      <PageHeader title="Finances" subtitle="En FCFA. Les quatre indicateurs sont distincts et ne s’additionnent pas."
         actions={<select className="input !w-auto" value={idx} onChange={(e) => setIdx(+e.target.value)} aria-label="Mois">
           {months.map((m, i) => <option key={i} value={i}>{m.label}</option>)}
         </select>} />
 
       {summary.loading ? <Loading /> : summary.error ? <ErrorBox error={summary.error} onRetry={summary.reload} /> : f && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="stat-grid lg:grid-cols-4">
             <Ind label="Commandé HT" value={f.commande_ht} hint="prestations acceptées dans le mois" />
             <Ind label="Livré HT" value={f.livre_ht} hint="livrables livrés dans le mois" />
-            <Ind label="Facturé HT" value={f.facture_ht} hint={`net des avoirs · TTC ${formatXAF(f.facture_ttc)}`} />
+            <Ind label="Facturé HT" value={f.facture_ht} hint={`${formatXAF(f.facture_ttc)} TTC, net des avoirs`} />
             <Ind label="Encaissé TTC" value={f.encaisse_ttc} hint="net des remboursements" />
           </div>
-          <p className="text-xs text-slate-500">Quatre indicateurs distincts : ils ne s'additionnent jamais.</p>
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title="Marge estimée">
               <p className="text-2xl font-semibold">{formatXAF(f.marge_estimee)}</p>
@@ -104,31 +103,31 @@ export default function Finance() {
         <Button kind="primary" onClick={() => setForm(tab === 'devis' ? 'devis' : tab === 'factures' ? 'facture' : tab === 'encaissements' ? 'encaissement' : 'cout')}><Plus className="size-4" /> Ajouter</Button>)}>
         <Segmented value={tab} onChange={setTab} options={[{ value: 'devis', label: 'Devis' }, { value: 'factures', label: 'Factures & avoirs' }, { value: 'encaissements', label: 'Encaissements' }, { value: 'couts', label: 'Coûts directs' }]} />
         {rows.loading ? <Loading /> : rows.error ? <ErrorBox error={rows.error} onRetry={rows.reload} /> : (
-          <ul className="divide-y divide-slate-100 text-sm">
+          <ul className="divide-y divide-line text-sm">
             {tab === 'devis' && (rows.data!.quo.length === 0 ? <li className="py-3 text-slate-500">Aucun devis ce mois-ci.</li> :
-              rows.data!.quo.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
+              rows.data!.quo.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
                 <Badge tone={QUOTE_TONE[x.status as keyof typeof QUOTE_TONE]}>Devis · {QUOTE_STATUS[x.status as keyof typeof QUOTE_STATUS]}</Badge><b>{x.number}</b>
-                <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.issued_on)}</span>
+                <span className="min-w-0 basis-full truncate text-slate-500 md:basis-0 md:flex-1">{projectLabel(refs.data, x.project_id)}, {fmtDate(x.issued_on)}</span>
                 <TaskCount n={rows.data!.count('quote_id', x.id)} />
                 <DocPdf kind="devis" doc={x} canWrite={financeWrite} onChange={rows.reload} />
                 {financeWrite && <select className="input !min-h-8 !w-auto text-xs" value={x.status} aria-label="Statut du devis"
                   onChange={async (e) => { await q(supabase.from('quotes').update({ status: e.target.value }).eq('id', x.id)); rows.reload() }}>
                   {Object.entries(QUOTE_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
-                <span className="ml-auto">{formatXAF(Number(x.amount_ht))} HT · TVA {formatXAF(Number(x.tax_amount))}</span></li>))}
+                <span className="num ml-auto text-right"><b className="font-medium text-slate-900">{formatXAF(Number(x.amount_ht))} HT</b><span className="block text-xs text-slate-400">TVA {formatXAF(Number(x.tax_amount))}</span></span></li>))}
             {tab === 'factures' && (rows.data!.inv.length === 0 ? <li className="py-3 text-slate-500">Aucune facture ce mois-ci.</li> :
-              rows.data!.inv.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
+              rows.data!.inv.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
                 {x.is_credit_note ? <Badge tone="rose">Avoir</Badge> : <Badge tone="indigo">Facture</Badge>}<b>{x.number}</b>
-                <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.issued_on)}</span>
+                <span className="min-w-0 basis-full truncate text-slate-500 md:basis-0 md:flex-1">{projectLabel(refs.data, x.project_id)}, {fmtDate(x.issued_on)}</span>
                 <TaskCount n={rows.data!.count('invoice_id', x.id)} />
                 <DocPdf kind="facture" doc={x} canWrite={financeWrite} onChange={rows.reload} />
-                <span className="ml-auto">{x.is_credit_note ? '−' : ''}{formatXAF(Number(x.amount_ht))} HT · TVA {formatXAF(Number(x.tax_amount))}</span></li>))}
+                <span className="num ml-auto text-right"><b className="font-medium text-slate-900">{x.is_credit_note ? '−' : ''}{formatXAF(Number(x.amount_ht))} HT</b><span className="block text-xs text-slate-400">TVA {formatXAF(Number(x.tax_amount))}</span></span></li>))}
             {tab === 'encaissements' && (rows.data!.pay.length === 0 ? <li className="py-3 text-slate-500">Aucun encaissement ce mois-ci.</li> :
-              rows.data!.pay.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
+              rows.data!.pay.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
                 {x.is_refund ? <Badge tone="rose">Remboursement</Badge> : <Badge tone="mint">Encaissement</Badge>}
                 <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.received_on)}</span>
                 <span className="ml-auto">{x.is_refund ? '−' : ''}{formatXAF(Number(x.amount_ttc))} TTC</span></li>))}
             {tab === 'couts' && (rows.data!.dc.length === 0 ? <li className="py-3 text-slate-500">Aucun coût direct ce mois-ci.</li> :
-              rows.data!.dc.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
+              rows.data!.dc.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
                 <b>{x.label}</b>{x.providers?.name && <Badge tone="amber">{x.providers.name}</Badge>}<span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.incurred_on)}</span>
                 <span className="ml-auto">{formatXAF(Number(x.amount_ht))} HT</span></li>))}
           </ul>
@@ -147,11 +146,11 @@ const TaskCount = ({ n }: { n: number }) => <Badge tone={n ? 'violet' : 'slate'}
 
 function Ind({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (
-    <Card className="!p-4">
-      <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className="mt-1 text-lg font-semibold md:text-xl">{formatXAF(value)}</div>
-      <div className="mt-1 text-xs text-slate-500">{hint}</div>
-    </Card>
+    <div className="bg-white p-4">
+      <div className="text-[13px] text-slate-500">{label}</div>
+      <div className="num mt-1 text-lg font-semibold text-slate-900 md:text-xl">{formatXAF(value)}</div>
+      <div className="mt-1 text-xs text-slate-400">{hint}</div>
+    </div>
   )
 }
 

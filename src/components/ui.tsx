@@ -121,7 +121,7 @@ export function Stat({ label, value, hint, delta, onClick, spark, tone = 'indigo
     <div onClick={onClick} className={cx('flex min-h-[104px] flex-col justify-between bg-white', onClick && 'cursor-pointer transition-colors hover:bg-slate-50')}>
       <div className="px-4 pb-2 pt-3.5">
         <div className="flex items-center gap-1 text-[13px] text-slate-500">{label}{info && <Info label={`À propos : ${label}`}>{info}</Info>}</div>
-        <div className="num mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-slate-900">{value}</div>
+        <div className="num mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-slate-900">{typeof value === 'string' && /^non calculable$/i.test(value) ? <span className="text-slate-300" title="Non calculable : pas encore de données">—</span> : value}</div>
         {(showDelta || hint) && (
           <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
             {showDelta && <span className={cx('num shrink-0 font-medium', delta!.good === null ? 'text-slate-500' : delta!.good ? 'text-emerald-600' : 'text-rose-600')}>{delta!.text}</span>}

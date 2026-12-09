@@ -12,7 +12,7 @@ export default function SettingsPage() {
   if (!isManager) return <Empty title="Accès réservé" hint="Les paramètres sont gérés par la direction et le Responsable Production." />
   if (!settings) return <Loading />
   return (
-    <div className="space-y-4">
+    <div className="max-w-3xl space-y-4">
       <PageHeader title="Paramètres" subtitle={isAdmin ? 'Agence, priorités, rapports et catalogue' : 'Catalogue des prestations (les autres réglages sont réservés à la direction)'} />
       <AgencyForm s={settings} readOnly={!isAdmin} onSaved={reload} />
       <Catalogue />
@@ -59,7 +59,7 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
         <p className="text-sm text-slate-600">Fuseau : <b>{s.timezone}</b> · Devise : <b>FCFA (XAF)</b>{s.is_demo && <Badge tone="indigo" className="ml-2">Base de démonstration</Badge>}</p>
       </Section>
 
-      <Section title="Heures ouvrées">
+      <Section title="Heures ouvrées" meta={dayMinutes(v) !== null ? `${fmtDur(dayMinutes(v)!)} par jour` : undefined} info="Les chronomètres des tâches ne comptent que ces heures, du lundi au vendredi, hors jours fériés du Gabon.">
         <div className="grid grid-cols-2 gap-2">
           <Field label="Début de journée"><input className="input" type="time" step={900} value={v.ws} onChange={(e) => set({ ws: e.target.value })} /></Field>
           <Field label="Fin de journée"><input className="input" type="time" step={900} value={v.we} onChange={(e) => set({ we: e.target.value })} /></Field>
@@ -69,8 +69,6 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
           <Field label="Début de la pause"><input className="input" type="time" step={900} value={v.ls} onChange={(e) => set({ ls: e.target.value })} /></Field>
           <Field label="Fin de la pause"><input className="input" type="time" step={900} value={v.le} onChange={(e) => set({ le: e.target.value })} /></Field>
         </div>}
-        <p className="text-xs text-slate-500">Les chronomètres des tâches ne comptent que ce temps, du lundi au vendredi, hors jours fériés du Gabon
-          {dayMinutes(v) !== null && <> : <b>{fmtDur(dayMinutes(v)!)}</b> de travail par jour</>}.</p>
       </Section>
 
       <Section title="Priorités (matrice d'Eisenhower)">
@@ -97,8 +95,7 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
         </Field>
       </Section>
 
-      <Section title="Note de performance" info="Les indicateurs non calculables sont exclus du score, et les poids sont renormalisés.">
-        <p className="text-sm text-slate-600">Affichée en % sur l’accueil : vert ≥ 80 %, orange de 60 à 79 %, rouge sous 60 %. Réglez ici le poids de chaque critère.</p>
+      <Section title="Note de performance" info="Affichée en % sur l’accueil : vert à partir de 80 %, orange de 60 à 79 %, rouge sous 60 %. Les indicateurs non calculables sont exclus du score et les poids sont renormalisés.">
         <div className="grid grid-cols-3 gap-2">
           {[['delais', 'Délais'], ['premier_coup', 'Premier coup'], ['engagements', 'Engagements']].map(([k, l]) => (
             <Field key={k} label={`Poids ${l}`}><input className="input" inputMode="numeric" value={w[k] ?? 0}
@@ -121,9 +118,9 @@ function Catalogue() {
   const [name, setName] = useState(''); const [err, setErr] = useState<string | null>(null)
   const run = async (fn: () => PromiseLike<any>) => { setErr(null); try { await q(fn() as any); list.reload() } catch (e: any) { setErr(e.message) } }
   return (
-    <Section title="Catalogue des types de prestations">
+    <Section title="Catalogue des prestations" collapsible defaultOpen={false} meta={list.data?.filter((t) => t.active).length} info="Un type déjà utilisé n’est jamais supprimé : il est désactivé pour conserver l’historique.">
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : (
-        <ul className="divide-y divide-slate-100 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {list.data!.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center gap-2 py-2">
               <span className={t.active ? 'font-medium' : 'text-slate-400 line-through'}>{t.name}</span>
@@ -139,7 +136,6 @@ function Catalogue() {
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nouveau type de prestation" aria-label="Nouveau type" />
         <Button disabled={!name.trim()} onClick={() => run(() => supabase.from('service_types').insert({ name: name.trim(), position: (list.data?.length ?? 0) + 1 })).then(() => setName(''))}>Ajouter</Button>
       </div>
-      <p className="text-xs text-slate-500">Un type utilisé n'est jamais supprimé : il est désactivé pour conserver l'historique.</p>
       {err && <ErrorBox error={err} />}
     </Section>
   )

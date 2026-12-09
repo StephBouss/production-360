@@ -37,9 +37,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 
 /* Grille d'indicateurs : un seul panneau, séparateurs fins plutôt qu'une carte par chiffre */
 .stat-grid {
-  @apply grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-white;
+  @apply grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line;
 }
-.stat-grid > * { box-shadow: 1px 0 0 var(--color-line), 0 1px 0 var(--color-line); }
 }
 
 @media (prefers-reduced-motion: reduce) {
