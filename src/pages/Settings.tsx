@@ -21,7 +21,8 @@ export default function SettingsPage() {
 }
 
 function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; onSaved: () => void }) {
-  const [v, setV] = useState({ ...s, recipients: s.report_email_recipients.join(', '), ws: minToHm(s.work_day_start ?? 480), we: minToHm(s.work_day_end ?? 1020) })
+  const [v, setV] = useState({ ...s, recipients: s.report_email_recipients.join(', '), ws: minToHm(s.work_day_start ?? 480), we: minToHm(s.work_day_end ?? 1020),
+    lunchOn: s.lunch_start != null, ls: minToHm(s.lunch_start ?? 720), le: minToHm(s.lunch_end ?? 780) })
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState(false)
   const set = (patch: Partial<typeof v>) => { setV({ ...v, ...patch }); setOk(false) }
   const w = v.score_weights ?? {}
@@ -37,8 +38,11 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
       const ws = hmToMin(v.ws), we = hmToMin(v.we)
       if (ws === null || we === null) throw new Error('Heures de journée invalides.')
       if (ws >= we) throw new Error('L\'heure de fin de journée doit être après l\'heure de début.')
+      const ls = v.lunchOn ? hmToMin(v.ls) : null, le = v.lunchOn ? hmToMin(v.le) : null
+      if (v.lunchOn && (ls === null || le === null || ls >= le)) throw new Error('Pause déjeuner : l\'heure de fin doit être après l\'heure de début.')
+      if (v.lunchOn && (ls! < ws || le! > we)) throw new Error('La pause déjeuner doit être comprise dans la journée de travail.')
       await q(supabase.from('agency_settings').update({
-        name: v.name, urgency_threshold_hours: th, work_day_start: ws, work_day_end: we,
+        name: v.name, urgency_threshold_hours: th, work_day_start: ws, work_day_end: we, lunch_start: ls, lunch_end: le,
         weekly_report_enabled: v.weekly_report_enabled, weekly_report_dow: v.weekly_report_dow, weekly_report_hour: v.weekly_report_hour,
         monthly_report_enabled: v.monthly_report_enabled, monthly_report_hour: v.monthly_report_hour,
         report_email_enabled: v.report_email_enabled, report_email_recipients: recipients,
@@ -60,8 +64,13 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
           <Field label="Début de journée"><input className="input" type="time" step={900} value={v.ws} onChange={(e) => set({ ws: e.target.value })} /></Field>
           <Field label="Fin de journée"><input className="input" type="time" step={900} value={v.we} onChange={(e) => set({ we: e.target.value })} /></Field>
         </div>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.lunchOn} onChange={(e) => set({ lunchOn: e.target.checked })} /> Pause déjeuner (non comptée)</label>
+        {v.lunchOn && <div className="grid grid-cols-2 gap-2">
+          <Field label="Début de la pause"><input className="input" type="time" step={900} value={v.ls} onChange={(e) => set({ ls: e.target.value })} /></Field>
+          <Field label="Fin de la pause"><input className="input" type="time" step={900} value={v.le} onChange={(e) => set({ le: e.target.value })} /></Field>
+        </div>}
         <p className="text-xs text-slate-500">Les chronomètres des tâches ne comptent que ce temps, du lundi au vendredi, hors jours fériés du Gabon
-          {hmToMin(v.ws) !== null && hmToMin(v.we) !== null && hmToMin(v.ws)! < hmToMin(v.we)! && <> : <b>{fmtDur(hmToMin(v.we)! - hmToMin(v.ws)!)}</b> par jour</>}.</p>
+          {dayMinutes(v) !== null && <> : <b>{fmtDur(dayMinutes(v)!)}</b> de travail par jour</>}.</p>
       </Section>
 
       <Section title="Priorités (matrice d'Eisenhower)">
@@ -145,3 +154,10 @@ function hmToMin(v: string): number | null {
 }
 function minToHm(n: number) { return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` }
 function fmtDur(n: number) { return `${Math.floor(n / 60)} h${n % 60 ? ' ' + String(n % 60).padStart(2, '0') : ''}` }
+function dayMinutes(v: { ws: string; we: string; lunchOn: boolean; ls: string; le: string }): number | null {
+  const a = hmToMin(v.ws), b = hmToMin(v.we)
+  if (a === null || b === null || a >= b) return null
+  const l0 = v.lunchOn ? hmToMin(v.ls) : null, l1 = v.lunchOn ? hmToMin(v.le) : null
+  const lunch = l0 !== null && l1 !== null ? Math.max(0, Math.min(b, l1) - Math.max(a, l0)) : 0
+  return b - a - lunch
+}

@@ -60,6 +60,8 @@ const emptyStages = (): Record<Stage, number> => ({ reception: 0, production: 0,
 export interface WorkHours {
   startMin: number                  // début de journée, minutes depuis minuit (480 = 08:00)
   endMin: number                    // fin de journée (1020 = 17:00)
+  lunchStart?: number | null        // pause déjeuner, non comptée (720 = 12:00)
+  lunchEnd?: number | null
   tz?: string
   isHoliday?: (dateKey: string) => boolean
 }
@@ -79,7 +81,14 @@ export function workingSeconds(a: number, b: number, w: WorkHours): number {
     if (dow !== 0 && dow !== 6 && !w.isHoliday?.(ymd(y, m, dd))) {
       const s0 = Math.max(a, midnight + w.startMin * 60000)
       const s1 = Math.min(b, midnight + w.endMin * 60000)
-      if (s1 > s0) total += s1 - s0
+      if (s1 > s0) {
+        total += s1 - s0
+        if (w.lunchStart != null && w.lunchEnd != null && w.lunchEnd > w.lunchStart) {
+          const l0 = Math.max(s0, midnight + w.lunchStart * 60000)
+          const l1 = Math.min(s1, midnight + w.lunchEnd * 60000)
+          if (l1 > l0) total -= l1 - l0
+        }
+      }
     }
     day += 86400000
   }

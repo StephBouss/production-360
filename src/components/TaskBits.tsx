@@ -280,7 +280,7 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
           Production + retouches : {fmtChrono(r.seconds.production + r.seconds.retouche)} pour {fmtChrono(est)} estimées.
         </p>
       )}
-      <p className="text-[11px] text-slate-500">Chaque chronomètre démarre et s’arrête tout seul au changement d’étape. Seules les heures ouvrées comptent ({fmtHM(w.startMin)}–{fmtHM(w.endMin)}, du lundi au vendredi, hors jours fériés).</p>
+      <p className="text-[11px] text-slate-500">Chaque chronomètre démarre et s’arrête tout seul au changement d’étape. Seules les heures ouvrées comptent ({fmtHM(w.startMin)}–{fmtHM(w.endMin)}{w.lunchStart != null && w.lunchEnd != null ? `, sans la pause ${fmtHM(w.lunchStart)}–${fmtHM(w.lunchEnd)}` : ''}, du lundi au vendredi, hors jours fériés).</p>
     </section>
   )
 }
@@ -336,6 +336,7 @@ export function useWorkHours(): WorkHours {
   const { settings } = useSession()
   return {
     startMin: settings?.work_day_start ?? 480, endMin: settings?.work_day_end ?? 1020,
+    lunchStart: settings ? settings.lunch_start : 720, lunchEnd: settings ? settings.lunch_end : 780,
     tz: settings?.timezone ?? 'Africa/Libreville', isHoliday: isGabonHoliday,
   }
 }

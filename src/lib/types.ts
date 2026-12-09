@@ -12,6 +12,7 @@ export interface Settings {
   report_email_enabled: boolean; report_email_recipients: string[]
   score_enabled: boolean; score_weights: Record<string, number>
   work_day_start: number; work_day_end: number // minutes depuis minuit
+  lunch_start: number | null; lunch_end: number | null // pause déjeuner (null = aucune)
 }
 export interface Task extends TaskLike {
   project_id: string | null; service_line_id: string | null; deliverable_id: string | null

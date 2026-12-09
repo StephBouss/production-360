@@ -125,3 +125,14 @@ describe('heures ouvrées (Libreville, UTC+1)', () => {
     expect(r.totalSeconds).toBe(7200)
   })
 })
+
+describe('pause déjeuner', () => {
+  const w = { startMin: 480, endMin: 1020, lunchStart: 720, lunchEnd: 780 }
+  it('retire la pause du temps compté', () => {
+    // mardi 08:00 → 17:00 local = 9 h − 1 h de pause
+    expect(workingSeconds(Date.parse('2026-12-08T07:00:00Z'), Date.parse('2026-12-08T16:00:00Z'), w)).toBe(8 * 3600)
+    // 11:30 → 13:30 local = 1 h (30 min avant + 30 min après la pause)
+    expect(workingSeconds(Date.parse('2026-12-08T10:30:00Z'), Date.parse('2026-12-08T12:30:00Z'), w)).toBe(3600)
+    expect(isWorkingNow(new Date('2026-12-08T11:30:00Z'), w)).toBe(false)
+  })
+})
