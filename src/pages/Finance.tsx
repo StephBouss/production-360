@@ -49,7 +49,7 @@ export default function Finance() {
       q(supabase.from('quotes').select('*').gte('issued_on', P.startDate).lt('issued_on', P.endDate).order('issued_on', { ascending: false })),
       q(supabase.from('task_billing').select('invoice_id, quote_id')),
       q(supabase.from('payments').select('*').gte('received_on', P.startDate).lt('received_on', P.endDate).order('received_on', { ascending: false })),
-      q(supabase.from('direct_costs').select('*').gte('incurred_on', P.startDate).lt('incurred_on', P.endDate).order('incurred_on', { ascending: false })),
+      q(supabase.from('direct_costs').select('*, providers(name)').gte('incurred_on', P.startDate).lt('incurred_on', P.endDate).order('incurred_on', { ascending: false })),
     ])
     const count = (k: 'invoice_id' | 'quote_id', id: string) => (links as any[]).filter((l) => l[k] === id).length
     return { inv: inv as any[], quo: quo as any[], pay: pay as any[], dc: dc as any[], count }
@@ -129,7 +129,7 @@ export default function Finance() {
                 <span className="ml-auto">{x.is_refund ? '−' : ''}{formatXAF(Number(x.amount_ttc))} TTC</span></li>))}
             {tab === 'couts' && (rows.data!.dc.length === 0 ? <li className="py-3 text-slate-500">Aucun coût direct ce mois-ci.</li> :
               rows.data!.dc.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">
-                <b>{x.label}</b><span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.incurred_on)}</span>
+                <b>{x.label}</b>{x.providers?.name && <Badge tone="amber">{x.providers.name}</Badge>}<span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.incurred_on)}</span>
                 <span className="ml-auto">{formatXAF(Number(x.amount_ht))} HT</span></li>))}
           </ul>
         )}
@@ -155,8 +155,10 @@ function Ind({ label, value, hint }: { label: string; value: number; hint: strin
   )
 }
 
-function MovementForm({ kind, refs, today, onDone }: { kind: 'facture' | 'encaissement' | 'cout'; refs: any; today: string; onDone: () => void }) {
-  const [project, setProject] = useState(refs.projects[0]?.id ?? '')
+export function MovementForm({ kind, refs, today, onDone, providerId }: { kind: 'facture' | 'encaissement' | 'cout'; refs: any; today: string; onDone: () => void; providerId?: string }) {
+  const [project, setProject] = useState(refs.projects.find((p: any) => !p.archived)?.id ?? refs.projects[0]?.id ?? '')
+  const [provider, setProvider] = useState(providerId ?? '')
+  const providers = useAsync(async () => kind === 'cout' ? (await q(supabase.from('providers').select('id, name, active').order('name'))) as { id: string; name: string; active: boolean }[] : [], [kind])
   const [neg, setNeg] = useState(false)
   const [number, setNumber] = useState(''); const [label, setLabel] = useState('')
   const [amount, setAmount] = useState(''); const [tax, setTax] = useState('0')
@@ -173,7 +175,7 @@ function MovementForm({ kind, refs, today, onDone }: { kind: 'facture' | 'encais
       } else if (kind === 'encaissement') {
         await q(supabase.from('payments').insert({ project_id: project, is_refund: neg, amount_ttc: a, received_on: date }))
       } else {
-        await q(supabase.from('direct_costs').insert({ project_id: project, service_line_id: line || null, label: label.trim(), amount_ht: a, incurred_on: date }))
+        await q(supabase.from('direct_costs').insert({ project_id: project, service_line_id: line || null, label: label.trim(), amount_ht: a, incurred_on: date, provider_id: provider || null }))
       }
       onDone()
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
@@ -194,6 +196,8 @@ function MovementForm({ kind, refs, today, onDone }: { kind: 'facture' | 'encais
       </>}
       {kind === 'cout' && <>
         <Field label="Libellé"><input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex. location de matériel" /></Field>
+        <Field label="Prestataire externe (facultatif)"><select className="input" value={provider} onChange={(e) => setProvider(e.target.value)} disabled={!!providerId}>
+          <option value="">—</option>{(providers.data ?? []).filter((x) => x.active || x.id === provider).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <Field label="Prestation (facultatif)"><select className="input" value={line} onChange={(e) => setLine(e.target.value)}>
           <option value="">—</option>{refs.lines.filter((l: any) => l.project_id === project).map((l: any) => <option key={l.id} value={l.id}>{l.label}</option>)}</select></Field>
         <Field label="Montant HT (FCFA)"><input className="input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>

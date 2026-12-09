@@ -21,6 +21,7 @@ export interface Task extends TaskLike {
   is_internal: boolean; internal_validated_by: string | null; delivered_by: string | null
   delivery_proof: string | null; return_cause: DelayCause | null
   recurrence: 'aucune' | 'quotidienne' | 'hebdomadaire' | 'mensuelle'; created_at: string; updated_at: string
+  provider_id?: string | null
 }
 export interface Client { id: string; name: string; contact: string | null; is_internal: boolean }
 export interface Project {
@@ -36,3 +37,10 @@ export interface Deliverable {
   id: string; service_line_id: string; title: string; status: 'en_cours' | 'valide' | 'livre'
   validated_at: string | null; delivered_at: string | null; delivery_proof: string | null
 }
+
+export type RateUnit = 'heure' | 'jour' | 'forfait' | 'unite'
+export interface Provider {
+  id: string; name: string; specialty: string | null; contact_name: string | null; phone: string | null; email: string | null
+  city: string | null; rate_ht: number | null; rate_unit: RateUnit; rating: number | null; note: string | null; active: boolean; created_at: string
+}
+export interface Objective { id: string; profile_id: string | null; label: string; unit: string | null; target: number | null; current: number | null; period_start: string; period_end: string }

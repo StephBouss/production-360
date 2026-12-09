@@ -3,10 +3,12 @@ import { Building2, ChevronRight, Plus } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, type Refs } from '../lib/api'
-import { formatXAF, splitContribution, checkDeliverableAllocation } from '../lib/metrics'
+import { fetchRefs, fetchTasks, type Refs } from '../lib/api'
+import { go } from '../lib/router'
+import Providers from '../components/Providers'
+import { formatXAF, formatRatio, splitContribution, checkDeliverableAllocation, clientKpis, type ClientKpiInput } from '../lib/metrics'
 import type { Deliverable, ServiceLine } from '../lib/types'
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Sheet, cx, fmtDate } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from '../components/ui'
 
 /** Saisie d'un montant FCFA : entier uniquement (espaces tolérés). */
 export function parseXaf(s: string): number | null {
@@ -24,7 +26,19 @@ const DELIV_STATUS = { en_cours: 'En cours', valide: 'Validé', livre: 'Livré' 
 interface Fin { amounts: Record<string, { amount_ht: number; costs_complete: boolean }>; values: Record<string, number> }
 interface Split { id: string; deliverable_id: string; profile_id: string; share_bp: number; validated_at: string | null; validated_by: string | null }
 
-export default function Clients() {
+export default function Clients({ tab = 'clients' }: { tab?: 'clients' | 'prestataires' }) {
+  const { isManager, financeRead } = useSession()
+  const canProviders = isManager || financeRead
+  return (
+    <div className="space-y-4">
+      {canProviders && <Segmented value={tab} onChange={(v) => go(v === 'clients' ? '/clients' : '/clients/prestataires')}
+        options={[{ value: 'clients', label: 'Clients & prestations' }, { value: 'prestataires', label: 'Prestataires' }]} />}
+      {tab === 'prestataires' && canProviders ? <Providers /> : <ClientsTab />}
+    </div>
+  )
+}
+
+function ClientsTab() {
   const { isManager, financeRead, financeWrite, profiles } = useSession()
   const canEdit = isManager || financeWrite
   const refs = useAsync(fetchRefs, [])
@@ -37,6 +51,8 @@ export default function Clients() {
     return { amounts: Object.fromEntries(a.map((x) => [x.service_line_id, x])), values: Object.fromEntries(v.map((x) => [x.deliverable_id, Number(x.value_ht)])) }
   }, [financeRead])
   const splits = useAsync(async () => (await q(supabase.from('contribution_splits').select('*'))) as Split[], [])
+  const tasks = useAsync(fetchTasks, [])
+  const invoices = useAsync(async () => financeRead ? (await q(supabase.from('invoices').select('project_id, amount_ht, is_credit_note'))) as any[] : null, [financeRead])
 
   const [projectId, setProjectId] = useState<string | null>(null)
   const [sheet, setSheet] = useState<null | 'client' | 'project' | 'line' | { deliverableLine: ServiceLine } | { deliverable: Deliverable } | { line: ServiceLine }>(null)
@@ -46,6 +62,13 @@ export default function Clients() {
   if (refs.error) return <ErrorBox error={refs.error} onRetry={refs.reload} />
   const r = refs.data!
   const project = r.projects.find((p) => p.id === projectId) ?? null
+  const now = new Date()
+  const kin: ClientKpiInput = {
+    clients: r.clients, projects: r.projects, lines: r.lines, deliverables: r.deliverables, tasks: tasks.data ?? [],
+    amounts: financeRead && fin.data ? Object.fromEntries(Object.entries(fin.data.amounts).map(([k, v]) => [k, Number(v.amount_ht)])) : undefined,
+    invoices: invoices.data ?? undefined,
+  }
+  const k = clientKpis(kin, now)
 
   return (
     <div className="space-y-4">
@@ -54,6 +77,19 @@ export default function Clients() {
           <Button onClick={() => setSheet('client')}><Plus className="size-4" /> Client</Button>
           <Button kind="primary" onClick={() => setSheet('project')} disabled={r.clients.length === 0}><Plus className="size-4" /> Projet</Button>
         </div>} />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Clients actifs" value={`${k.clientsActifs} / ${k.clients}`} hint={`${k.projetsActifs} projet(s) en cours`} />
+        <Stat label="Prestations" value={k.prestations} hint={`${k.acceptees} acceptée(s) · ${k.enDevis} en devis · ${k.annulees} annulée(s)`} tone="sky" />
+        <Stat label="Taux d'acceptation" value={formatRatio(k.tauxAcceptation)} hint="acceptées / (acceptées + annulées)" tone="mint" />
+        <Stat label="Livrables livrés" value={formatRatio(k.tauxLivraison)} hint={`${k.livres} / ${k.livrables} livrable(s)`} tone="mint" />
+        <Stat label="Tâches clients ouvertes" value={k.tachesOuvertes} hint="hors clients internes" />
+        <Stat label="Tâches en retard" value={k.tachesEnRetard} tone="rose" hint="échéance dépassée" />
+        {financeRead && <>
+          <Stat label="Commandé HT" value={formatXAF(k.commandeHt)} hint={`${formatXAF(k.enDevisHt)} encore en devis`} />
+          <Stat label="Reste à facturer HT" value={formatXAF(k.resteAFacturerHt)} hint={`facturé : ${formatXAF(k.factureHt)}`} tone={k.resteAFacturerHt ? 'rose' : 'mint'} />
+        </>}
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <div className={cx('space-y-2', project && 'hidden lg:block')}>
@@ -65,6 +101,7 @@ export default function Clients() {
                   <span className="font-semibold">{c.name}</span>
                   {c.is_internal && <Badge>Interne</Badge>}
                 </div>
+                <ClientMini k={clientKpis(kin, now, c.id)} financeRead={financeRead} />
                 {r.projects.filter((p) => p.client_id === c.id).map((p) => (
                   <button key={p.id} onClick={() => setProjectId(p.id)}
                     className={cx('tap flex w-full items-center justify-between rounded-xl px-2 text-left text-sm', p.id === projectId ? 'bg-brand-50 text-brand-700' : 'hover:bg-slate-50')}>
@@ -375,6 +412,19 @@ function DeliverablePanel({ d, fin, splits, isManager, financeRead, financeWrite
         </div>
       )}
       {s.err && <ErrorBox error={s.err} />}
+    </div>
+  )
+}
+
+function ClientMini({ k, financeRead }: { k: ReturnType<typeof clientKpis>; financeRead: boolean }) {
+  if (k.prestations === 0 && k.tachesOuvertes === 0) return null
+  return (
+    <div className="flex flex-wrap gap-1 px-1 pb-1 text-[11px]">
+      <Badge tone="sky">{k.acceptees}/{k.prestations} prestation(s) acceptée(s)</Badge>
+      {k.livrables > 0 && <Badge tone="mint">{k.livres}/{k.livrables} livré(s)</Badge>}
+      {k.tachesOuvertes > 0 && <Badge>{k.tachesOuvertes} tâche(s) ouvertes</Badge>}
+      {k.tachesEnRetard > 0 && <Badge tone="rose">{k.tachesEnRetard} en retard</Badge>}
+      {financeRead && k.resteAFacturerHt ? <Badge tone="amber">{formatXAF(k.resteAFacturerHt)} à facturer</Badge> : null}
     </div>
   )
 }

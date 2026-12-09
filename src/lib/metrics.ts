@@ -476,3 +476,76 @@ export function unallocated(doc: { id: string; amount_ht: number }, links: Billi
   const used = links.filter((l) => (kind === 'invoice' ? l.invoice_id : l.quote_id) === doc.id).reduce((a, l) => a + Number(l.amount_ht), 0)
   return Number(doc.amount_ht) - used
 }
+
+// ───────── Objectifs ─────────
+/** Avancement d'un objectif : réalisé / cible, borné à 0-100 % pour la barre ; null sans cible. */
+export function objectiveProgress(o: { target: number | null; current: number | null }) {
+  if (o.target === null || o.target === undefined || Number(o.target) === 0) return null
+  const pct = Math.round(((Number(o.current ?? 0)) / Number(o.target)) * 100)
+  return { pct, bar: Math.max(0, Math.min(100, pct)), reached: pct >= 100 }
+}
+
+// ───────── Clients & prestations : indicateurs ─────────
+export interface KpiLine { id: string; project_id: string; status: 'devis' | 'acceptee' | 'annulee'; billable?: boolean }
+export interface KpiDeliverable { id: string; service_line_id: string; status: 'en_cours' | 'valide' | 'livre' }
+export interface ClientKpiInput {
+  clients: { id: string; is_internal: boolean }[]
+  projects: { id: string; client_id: string; archived: boolean }[]
+  lines: KpiLine[]
+  deliverables: KpiDeliverable[]
+  tasks: (TaskLike & { project_id?: string | null })[]
+  amounts?: Record<string, number>           // service_line_id → montant HT (profils finance)
+  invoices?: { project_id: string; amount_ht: number; is_credit_note: boolean }[]
+}
+export interface ClientKpi {
+  clients: number; clientsActifs: number; projetsActifs: number
+  prestations: number; enDevis: number; acceptees: number; annulees: number; tauxAcceptation: Ratio
+  livrables: number; livres: number; tauxLivraison: Ratio
+  tachesOuvertes: number; tachesEnRetard: number
+  commandeHt: number | null; enDevisHt: number | null; factureHt: number | null; resteAFacturerHt: number | null
+}
+/** Indicateurs globaux, ou d'un seul client si `clientId` est donné. */
+export function clientKpis(d: ClientKpiInput, now: Date, clientId?: string): ClientKpi {
+  const clients = clientId ? d.clients.filter((c) => c.id === clientId) : d.clients.filter((c) => !c.is_internal)
+  const cIds = new Set(clients.map((c) => c.id))
+  const projects = d.projects.filter((p) => cIds.has(p.client_id))
+  const pIds = new Set(projects.map((p) => p.id))
+  const lines = d.lines.filter((l) => pIds.has(l.project_id))
+  const lIds = new Set(lines.map((l) => l.id))
+  const dels = d.deliverables.filter((x) => lIds.has(x.service_line_id))
+  const tasks = d.tasks.filter((t) => t.project_id && pIds.has(t.project_id))
+  const open = tasks.filter((t) => OPEN_STATUSES.includes(t.status))
+  const acc = lines.filter((l) => l.status === 'acceptee'), dev = lines.filter((l) => l.status === 'devis'), ann = lines.filter((l) => l.status === 'annulee')
+  const sum = (ls: KpiLine[]) => ls.reduce((s, l) => s + (d.amounts?.[l.id] ?? 0), 0)
+  const commande = d.amounts ? sum(acc) : null
+  const facture = d.invoices ? d.invoices.filter((i) => pIds.has(i.project_id)).reduce((s, i) => s + (i.is_credit_note ? -1 : 1) * Number(i.amount_ht), 0) : null
+  return {
+    clients: clients.length,
+    clientsActifs: clients.filter((c) => projects.some((p) => p.client_id === c.id && !p.archived)).length,
+    projetsActifs: projects.filter((p) => !p.archived).length,
+    prestations: lines.length, enDevis: dev.length, acceptees: acc.length, annulees: ann.length,
+    tauxAcceptation: ratio(acc.length, acc.length + ann.length),
+    livrables: dels.length, livres: dels.filter((x) => x.status === 'livre').length,
+    tauxLivraison: ratio(dels.filter((x) => x.status === 'livre').length, dels.length),
+    tachesOuvertes: open.length, tachesEnRetard: open.filter((t) => isLate(t, now)).length,
+    commandeHt: commande, enDevisHt: d.amounts ? sum(dev) : null, factureHt: facture,
+    resteAFacturerHt: commande !== null && facture !== null ? Math.max(0, commande - facture) : null,
+  }
+}
+
+// ───────── Prestataires externes ─────────
+export interface ProviderCost { provider_id: string | null; amount_ht: number; incurred_on: string; project_id: string }
+export function providerStats(providerId: string, costs: ProviderCost[], tasks: (TaskLike & { provider_id?: string | null })[], since?: string) {
+  const mine = costs.filter((c) => c.provider_id === providerId)
+  const recent = since ? mine.filter((c) => c.incurred_on >= since) : mine
+  const t = tasks.filter((x) => x.provider_id === providerId)
+  return {
+    depenses: mine.length,
+    totalHt: mine.reduce((s, c) => s + Number(c.amount_ht), 0),
+    periodeHt: recent.reduce((s, c) => s + Number(c.amount_ht), 0),
+    derniere: mine.map((c) => c.incurred_on).sort().at(-1) ?? null,
+    projets: new Set(mine.map((c) => c.project_id)).size,
+    tachesEnCours: t.filter((x) => OPEN_STATUSES.includes(x.status)).length,
+    tachesTotal: t.length,
+  }
+}

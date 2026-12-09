@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   splitContribution, checkDeliverableAllocation, quadrant, suggestUrgency, ratio, formatRatio, computeStats,
   weeklyPeriod, monthlyPeriod, financeIndicators, topPriorities, formatXAF, globalScore, type TaskLike,
+  objectiveProgress, clientKpis, providerStats,
 } from '../src/lib/metrics'
 
 const base: TaskLike = {
@@ -133,5 +134,55 @@ describe('périodes (Africa/Libreville, UTC+1)', () => {
     const p = monthlyPeriod(new Date('2027-01-01T07:00:00Z'))
     expect([p.startDate, p.endDate]).toEqual(['2026-12-01', '2027-01-01'])
     expect(p.start.toISOString()).toBe('2026-11-30T23:00:00.000Z')
+  })
+})
+
+describe('objectifs, clients et prestataires', () => {
+  it('avancement d’un objectif', () => {
+    expect(objectiveProgress({ target: null, current: 3 })).toBeNull()
+    expect(objectiveProgress({ target: 0, current: 3 })).toBeNull()
+    expect(objectiveProgress({ target: 20, current: 5 })).toEqual({ pct: 25, bar: 25, reached: false })
+    expect(objectiveProgress({ target: 10, current: 12 })).toEqual({ pct: 120, bar: 100, reached: true })
+    expect(objectiveProgress({ target: 10, current: null })).toEqual({ pct: 0, bar: 0, reached: false })
+  })
+  const now = new Date('2026-12-09T10:00:00Z')
+  const data = {
+    clients: [{ id: 'c1', is_internal: false }, { id: 'c2', is_internal: false }, { id: 'int', is_internal: true }],
+    projects: [{ id: 'p1', client_id: 'c1', archived: false }, { id: 'p2', client_id: 'c2', archived: true }, { id: 'pi', client_id: 'int', archived: false }],
+    lines: [
+      { id: 'l1', project_id: 'p1', status: 'acceptee' as const }, { id: 'l2', project_id: 'p1', status: 'devis' as const },
+      { id: 'l3', project_id: 'p2', status: 'annulee' as const }, { id: 'li', project_id: 'pi', status: 'acceptee' as const },
+    ],
+    deliverables: [{ id: 'd1', service_line_id: 'l1', status: 'livre' as const }, { id: 'd2', service_line_id: 'l1', status: 'en_cours' as const }],
+    tasks: [
+      { ...T({ id: 'a', due_initial: '2026-12-01T10:00:00Z' }), project_id: 'p1' },
+      { ...T({ id: 'b', status: 'livree' }), project_id: 'p1' },
+      { ...T({ id: 'c' }), project_id: 'pi' },
+    ],
+    amounts: { l1: 500000, l2: 200000, l3: 100000, li: 999 },
+    invoices: [{ project_id: 'p1', amount_ht: 300000, is_credit_note: false }, { project_id: 'p1', amount_ht: 50000, is_credit_note: true }],
+  }
+  it('indicateurs clients globaux (hors clients internes)', () => {
+    const k = clientKpis(data, now)
+    expect(k).toMatchObject({ clients: 2, clientsActifs: 1, projetsActifs: 1, prestations: 3, enDevis: 1, acceptees: 1, annulees: 1,
+      livrables: 2, livres: 1, tachesOuvertes: 1, tachesEnRetard: 1, commandeHt: 500000, enDevisHt: 200000, factureHt: 250000, resteAFacturerHt: 250000 })
+    expect(k.tauxAcceptation.taux).toBe(0.5)
+    expect(k.tauxLivraison.taux).toBe(0.5)
+  })
+  it('indicateurs d’un client ; montants masqués sans droit finance', () => {
+    const k = clientKpis({ ...data, amounts: undefined, invoices: undefined }, now, 'c2')
+    expect(k).toMatchObject({ clients: 1, clientsActifs: 0, prestations: 1, annulees: 1, commandeHt: null, factureHt: null, resteAFacturerHt: null })
+    expect(k.tauxLivraison.taux).toBeNull()
+  })
+  it('statistiques d’un prestataire', () => {
+    const costs = [
+      { provider_id: 'x', amount_ht: 100000, incurred_on: '2026-11-20', project_id: 'p1' },
+      { provider_id: 'x', amount_ht: 150000, incurred_on: '2026-12-03', project_id: 'p2' },
+      { provider_id: 'y', amount_ht: 999, incurred_on: '2026-12-03', project_id: 'p1' },
+      { provider_id: null, amount_ht: 1, incurred_on: '2026-12-03', project_id: 'p1' },
+    ]
+    const tasks = [{ ...T({ id: 'a' }), provider_id: 'x' }, { ...T({ id: 'b', status: 'livree' }), provider_id: 'x' }, T({ id: 'c' })]
+    expect(providerStats('x', costs, tasks, '2026-12-01')).toEqual({
+      depenses: 2, totalHt: 250000, periodeHt: 150000, derniere: '2026-12-03', projets: 2, tachesEnCours: 1, tachesTotal: 2 })
   })
 })

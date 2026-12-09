@@ -168,12 +168,15 @@ function eventLabel(e: any, profiles: any[]) {
     case 'affectation': return `Affectée à ${nameOf(profiles, x.apres)}`
     case 'bloquee': return `Bloquée : ${x.motif ?? ''}${x.attente ? ` (attente : ${x.attente})` : ''}`
     case 'debloquee': return 'Débloquée'
+    case 'prestataire': return x.apres ? 'Confiée à un prestataire externe' : 'Reprise en interne'
     default: return e.kind
   }
 }
 
 function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
-  const { profiles, isManager } = useSession()
+  const { profiles, isManager, financeWrite } = useSession()
+  const canProvider = isManager || financeWrite
+  const providers = useAsync(async () => canProvider ? (await q(supabase.from('providers').select('id, name, specialty, active').order('name'))) as any[] : [], [canProvider])
   const [f, setF] = useState<any>(t)
   useEffect(() => setF(t), [t])
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value === '' ? null : e.target.value })
@@ -213,6 +216,12 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
             <option value="">— À affecter —</option>{profiles.filter((p: any) => p.active).map((p: any) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
           </select>
         </Field>
+        {canProvider && <Field label="Prestataire externe" hint="Si la tâche est sous-traitée (photographe, imprimeur…).">
+          <select className="input" value={f.provider_id ?? ''} onChange={set('provider_id')}>
+            <option value="">— Réalisée en interne —</option>
+            {(providers.data ?? []).filter((x: any) => x.active || x.id === f.provider_id).map((x: any) => <option key={x.id} value={x.id}>{x.name}{x.specialty ? ` · ${x.specialty}` : ''}</option>)}
+          </select>
+        </Field>}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Durée estimée (min)"><input className="input" type="number" min={0} step={15} value={f.estimate_minutes ?? ''} onChange={set('estimate_minutes')} /></Field>
           <Field label="Complexité">
@@ -251,7 +260,7 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
       </div>
       {canEdit && <Button kind="primary" onClick={() => {
         const { title, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes, points, urgency, importance, recurrence, is_internal, brief } = f
-        onSave({ title, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes: estimate_minutes === null ? null : +estimate_minutes, points: points === null ? null : +points, urgency, importance, recurrence, is_internal, brief })
+        onSave({ title, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes: estimate_minutes === null ? null : +estimate_minutes, points: points === null ? null : +points, urgency, importance, recurrence, is_internal, brief, ...(canProvider ? { provider_id: f.provider_id ?? null } : {}) })
       }}>Enregistrer la fiche</Button>}
     </Section>
   )

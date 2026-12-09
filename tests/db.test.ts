@@ -27,7 +27,7 @@ beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated;
     create schema auth;
-    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}');
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;
@@ -258,5 +258,51 @@ describe('campagnes et facturation des tâches', () => {
   it('supprimer la facture retire ses rattachements', async () => {
     await as(ADMIN, `delete from invoices where id = $1`, [invoice])
     expect(await sys(`select * from task_billing where invoice_id = $1`, [invoice])).toHaveLength(0)
+  })
+})
+
+describe('membres et prestataires', () => {
+  const NEW = '00000000-0000-0000-0000-0000000000e1', BAD = '00000000-0000-0000-0000-0000000000e2'
+  let provider: string, task: string, project: string
+  beforeAll(async () => {
+    ;[{ id: provider }] = await as(MANAGER, `insert into providers (name, specialty, rate_ht, rate_unit, rating) values ('Studio Okoumé', 'Photo', 150000, 'jour', 4) returning id`)
+    const [{ id: c }] = await as(ADMIN, `insert into clients (name) values ('Client P') returning id`)
+    ;[{ id: project }] = await as(ADMIN, `insert into projects (client_id, name) values ($1, 'Shooting') returning id`, [c])
+    ;[{ id: task }] = await as(MANAGER, `insert into tasks (title, project_id, assignee_id) values ('Photos produits', $1, $2) returning id`, [project, ALICE])
+  })
+  it('création serveur : rôle, finances et capacité lus dans app_metadata', async () => {
+    await sys(`insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values ($1, 'nouveau@test.ga', '{"full_name":"Nouveau"}',
+      '{"p360_role":"manager","p360_finance":"read","p360_capacity_minutes":1800}')`, [NEW])
+    expect((await sys(`select full_name, role, finance, weekly_capacity_minutes from profiles where id = $1`, [NEW]))[0])
+      .toEqual({ full_name: 'Nouveau', role: 'manager', finance: 'read', weekly_capacity_minutes: 1800 })
+  })
+  it('une inscription ne peut pas s’attribuer de droits via user_metadata', async () => {
+    await sys(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'malin@test.ga', '{"full_name":"Malin","p360_role":"admin","p360_finance":"write"}')`, [BAD])
+    expect((await sys(`select role, finance from profiles where id = $1`, [BAD]))[0]).toEqual({ role: 'member', finance: 'none' })
+  })
+  it('objectif avec unité', async () => {
+    const [o] = await as(MANAGER, `insert into objectives (profile_id, label, unit, target, current, period_start, period_end)
+      values ($1, 'Visuels livrés', 'livrables', 20, 5, current_date, current_date + 30) returning unit`, [NEW])
+    expect(o.unit).toBe('livrables')
+    expect(await as(ALICE, `select * from objectives where profile_id = $1`, [NEW])).toHaveLength(0)
+  })
+  it('prestataires : visibles des responsables, pas des collaborateurs', async () => {
+    expect(await as(MANAGER, `select * from providers`)).toHaveLength(1)
+    expect(await as(ALICE, `select * from providers`)).toHaveLength(0)
+    await expect(as(ALICE, `insert into providers (name) values ('X')`)).rejects.toThrow()
+    await expect(as(MANAGER, `insert into providers (name, rating) values ('Y', 6)`)).rejects.toThrow()
+  })
+  it('seul un responsable confie une tâche à un prestataire (et c’est historisé)', async () => {
+    await expect(as(ALICE, `update tasks set provider_id = $1 where id = $2`, [provider, task])).rejects.toThrow(/prestataire/)
+    await as(MANAGER, `update tasks set provider_id = $1 where id = $2`, [provider, task])
+    expect(await sys(`select * from task_events where task_id = $1 and kind = 'prestataire'`, [task])).toHaveLength(1)
+    await expect(as(ALICE, `update tasks set provider_id = null where id = $1`, [task])).rejects.toThrow(/prestataire/)
+    await as(ALICE, `update tasks set title = 'Photos produits (v2)' where id = $1`, [task]) // le reste de la fiche reste modifiable
+  })
+  it('dépense rattachée au prestataire ; supprimer le prestataire détache sans effacer', async () => {
+    const [{ id: dc }] = await as(ADMIN, `insert into direct_costs (project_id, label, amount_ht, incurred_on, provider_id) values ($1, 'Shooting 1 j', 150000, current_date, $2) returning id`, [project, provider])
+    await as(ADMIN, `delete from providers where id = $1`, [provider])
+    expect((await sys(`select provider_id from direct_costs where id = $1`, [dc]))[0].provider_id).toBeNull()
+    expect((await sys(`select provider_id from tasks where id = $1`, [task]))[0].provider_id).toBeNull()
   })
 })

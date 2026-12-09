@@ -14,6 +14,7 @@ import Clients from './pages/Clients'
 import Finance from './pages/Finance'
 import Projects, { ProjectDetail } from './pages/Projects'
 import Team from './pages/Team'
+import MemberSpace from './pages/MemberSpace'
 import SettingsPage from './pages/Settings'
 
 function Routes() {
@@ -36,8 +37,11 @@ function Routes() {
   else if (path === '/projets') page = <Projects />
   else if ((m = match('/projets/:id', path))) page = <ProjectDetail id={m.id} />
   else if (path === '/clients') page = <Clients />
+  else if (path === '/clients/prestataires') page = <Clients tab="prestataires" />
   else if (path === '/finances') page = <Finance />
   else if (path === '/equipe') page = <Team />
+  else if ((m = match('/equipe/:id', path))) page = <MemberSpace id={m.id} />
+  else if (path === '/moi') page = <MemberSpace id={profile.id} />
   else if (path === '/parametres') page = <SettingsPage />
   else page = <ErrorBox error="Page introuvable." />
   return <Layout path={path}>{page}</Layout>
