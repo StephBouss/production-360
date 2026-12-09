@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { useWorkHours } from '../components/TaskBits'
 import { Copy, UserPlus, Trash2 } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
 import { fetchTasks } from '../lib/api'
-import { workload, formatXAF, localDateKey, objectiveProgress } from '../lib/metrics'
+import { workload, workloadLabel, formatXAF, localDateKey, objectiveProgress } from '../lib/metrics'
 import type { Profile, Role } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Sheet, fmtDate, fmtMin } from '../components/ui'
 import { parseXaf } from './Clients'
@@ -14,6 +15,7 @@ export const FIN = { none: 'Aucun', read: 'Lecture', write: 'Lecture + saisie' }
 
 export default function Team() {
   const { profiles, profile, isManager, isAdmin, financeRead, financeWrite, reload: reloadSession, settings } = useSession()
+  const work = useWorkHours()
   const tz = settings?.timezone ?? 'Africa/Libreville'
   const tasks = useAsync(fetchTasks, [])
   const costs = useAsync(async () => financeRead ? (await q(supabase.from('profile_costs').select('*'))) as any[] : [], [financeRead])
@@ -31,12 +33,12 @@ export default function Team() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Équipe" subtitle={isManager ? 'Membres, charge des 7 prochains jours, évaluations et objectifs' : 'Mon profil, mes évaluations et objectifs'}
+      <PageHeader title="Équipe" subtitle={isManager ? 'Membres, charge de la semaine, évaluations et objectifs' : 'Mon profil, mes évaluations et objectifs'}
         actions={isManager && <Button kind="primary" onClick={() => setCreating(true)}><UserPlus className="size-4" /> Nouveau membre</Button>} />
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {visible.map((p) => {
-          const w = workload((tasks.data ?? []).filter((t) => t.assignee_id === p.id), p.weekly_capacity_minutes, now)
+          const w = workload((tasks.data ?? []).filter((t) => t.assignee_id === p.id), p.weekly_capacity_minutes, now, work)
           const cost = costs.data?.find((c) => c.profile_id === p.id)
           const pct = w.taux === null ? null : Math.round(w.taux * 100)
           return (
@@ -50,7 +52,7 @@ export default function Team() {
               </div>
               <div>
                 <div className="flex justify-between text-xs text-slate-600">
-                  <span>Charge 7 j : {fmtMin(w.minutes)} / {fmtMin(w.capacityMinutes)}</span>
+                  <span>{workloadLabel(w.workingDays)} : {fmtMin(w.minutes)} / {fmtMin(w.capacityMinutes)}</span>
                   <span>{pct === null ? 'Non calculable' : `${pct} %`}{pct !== null && pct > 100 && ' · surcharge'}</span>
                 </div>
                 <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`Charge ${pct ?? 'non calculable'} %`}>

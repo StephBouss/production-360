@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest'
 import {
   splitContribution, checkDeliverableAllocation, quadrant, suggestUrgency, ratio, formatRatio, computeStats,
   weeklyPeriod, monthlyPeriod, financeIndicators, topPriorities, formatXAF, globalScore, type TaskLike,
-  objectiveProgress, clientKpis, providerStats,
+  objectiveProgress, clientKpis, providerStats, workload, workWindow,
 } from '../src/lib/metrics'
+import { isGabonHoliday } from '../src/lib/holidays'
 
 const base: TaskLike = {
   id: 't', title: 'x', status: 'a_faire', assignee_id: 'a', due_initial: null, due_revised: null, urgency: null,
@@ -184,5 +185,32 @@ describe('objectifs, clients et prestataires', () => {
     const tasks = [{ ...T({ id: 'a' }), provider_id: 'x' }, { ...T({ id: 'b', status: 'livree' }), provider_id: 'x' }, T({ id: 'c' })]
     expect(providerStats('x', costs, tasks, '2026-12-01')).toEqual({
       depenses: 2, totalHt: 250000, periodeHt: 150000, derniere: '2026-12-03', projets: 2, tachesEnCours: 1, tachesTotal: 2 })
+  })
+})
+
+describe('charge sur 5 jours ouvrés (lundi–vendredi, fériés du Gabon)', () => {
+  const W = { startMin: 480, endMin: 1020, tz: 'Africa/Libreville', isHoliday: isGabonHoliday }
+  it('mercredi 10 h : du mercredi au mardi suivant, week-end exclu du décompte', () => {
+    const now = new Date('2026-12-09T09:00:00Z') // mer. 10:00 à Libreville
+    const win = workWindow(now, W)
+    expect(win).toMatchObject({ weekdays: 5, workingDays: 5 })
+    expect(new Date(win.end).toISOString()).toBe('2026-12-15T23:00:00.000Z') // mer. 16 à 00:00 locale
+    const tasks = [
+      T({ id: 'a', due_initial: '2026-12-15T16:00:00Z', estimate_minutes: 600 }), // mar. 17:00 : dans la fenêtre
+      T({ id: 'b', due_initial: '2026-12-16T08:00:00Z', estimate_minutes: 600 }), // mer. suivant : hors fenêtre
+      T({ id: 'c', due_initial: '2026-12-05T08:00:00Z', estimate_minutes: 120 }), // en retard : compté
+      T({ id: 'd', due_initial: '2026-12-12T08:00:00Z', estimate_minutes: null }), // samedi, sans estimation
+    ]
+    const w = workload(tasks, 2400, now, W)
+    expect(w).toMatchObject({ minutes: 720, capacityMinutes: 2400, workingDays: 5, sansEstimation: 1 })
+    expect(w.taux).toBeCloseTo(0.3)
+  })
+  it('vendredi après 17 h : la fenêtre commence lundi', () => {
+    const win = workWindow(new Date('2026-12-11T17:30:00Z'), W) // ven. 18:30
+    expect(new Date(win.end).toISOString()).toBe('2026-12-18T23:00:00.000Z') // sam. 19 à 00:00 locale
+  })
+  it('un jour férié dans la fenêtre réduit la capacité (Noël)', () => {
+    const w = workload([], 2400, new Date('2026-12-21T09:00:00Z'), W) // lun. 21 → ven. 25 (férié)
+    expect(w).toMatchObject({ workingDays: 4, capacityMinutes: 1920 })
   })
 })

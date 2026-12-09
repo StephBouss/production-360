@@ -6,11 +6,11 @@ import { useSession, nameOf } from '../lib/session'
 import { fetchRefs, fetchReturns, fetchTasks } from '../lib/api'
 import {
   computeStats, doneAt, financeIndicators, formatRatio, formatXAF, globalScore, isLate, localDateKey, OPEN_STATUSES,
-  rollingPeriod, topPriorities, workload, DEFAULT_SCORE_WEIGHTS, SCORE_LABEL, scoreLevel, type Period, type Ratio, type ScoreLevel,
+  rollingPeriod, topPriorities, workload, workloadLabel, DEFAULT_SCORE_WEIGHTS, SCORE_LABEL, scoreLevel, type Period, type Ratio, type ScoreLevel,
 } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Bars, Button, Empty, ErrorBox, Info, Loading, PageHeader, QuadrantBadge, Section, Segmented, Sheet, Stat, fmtMin } from '../components/ui'
-import { QuickCreate, TaskCard } from '../components/TaskBits'
+import { QuickCreate, TaskCard, useWorkHours } from '../components/TaskBits'
 
 async function loadFinance(p: Period) {
   const [lines, amounts, dels, values, invoices, payments] = await Promise.all([
@@ -32,6 +32,7 @@ async function loadFinance(p: Period) {
 
 export default function Home() {
   const { profile, profiles, isManager, financeRead, settings } = useSession()
+  const work = useWorkHours()
   const [view, setView] = useState<'moi' | 'equipe'>('moi')
   const [range, setRange] = useState<'7j' | 'mois'>('7j')
   const [drill, setDrill] = useState<{ title: string; explain: ReactNode; tasks: Task[] } | null>(null)
@@ -66,7 +67,7 @@ export default function Home() {
   const inTime = (p: Period) => (time.data ?? []).filter((x) => x.spent_on >= p.startDate && x.spent_on < p.endDate && (team || x.profile_id === profile!.id))
   const minutes = inTime(P).reduce((a, x) => a + x.minutes, 0), minutesPrev = inTime(PP).reduce((a, x) => a + x.minutes, 0)
   const cap = team ? profiles.filter((p) => p.active && p.role !== 'finance').reduce((a, p) => a + p.weekly_capacity_minutes, 0) : profile!.weekly_capacity_minutes
-  const load = workload(scoped, cap, now)
+  const load = workload(scoped, cap, now, work)
   const prios = topPriorities(scoped.filter((t) => team || t.assignee_id === profile!.id), now, th)
   const myContribution = (contrib.data ?? []).reduce((a, x) => a + Number(x.contribution_xaf), 0)
   const days = range === '7j' ? 7 : Math.round((P.end.getTime() - P.start.getTime()) / 86400000)
@@ -133,7 +134,7 @@ export default function Home() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Section title="Charge à 7 jours" info={load.sansEstimation > 0 ? `${load.sansEstimation} tâche(s) sans estimation ne sont pas comptées.` : undefined}>
+        <Section title={workloadLabel(load.workingDays)} info={`Temps estimé des tâches à rendre d’ici la fin du ${load.workingDays === 5 ? '5e' : 'dernier'} jour ouvré, comparé à la capacité de ces jours (week-ends et jours fériés exclus).${load.sansEstimation > 0 ? ` ${load.sansEstimation} tâche(s) sans estimation ne sont pas comptées.` : ''}`}>
           <div className="num text-[22px] font-semibold text-slate-900">{load.taux === null ? '—' : `${Math.round(load.taux * 100)} %`}</div>
           <div className="h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full ${load.taux && load.taux > 1 ? 'bg-rose-500' : 'bg-brand-500'}`} style={{ width: `${Math.min(100, (load.taux ?? 0) * 100)}%` }} /></div>
           <p className="num text-sm text-slate-500">{fmtMin(load.minutes)} sur {fmtMin(load.capacityMinutes)}</p>
@@ -221,19 +222,20 @@ function ScoreCard({ score, prev, stats, weights, team, prevLabel }:
 
 function TeamTable({ tasks, rets, P, time, weights }: { tasks: Task[]; rets: any[]; P: Period; time: any[]; weights: Record<string, number> }) {
   const { profiles } = useSession()
+  const work = useWorkHours()
   const people = profiles.filter((p) => p.active && p.role !== 'finance')
   return (
     <Section title="Par collaborateur" info="Lecture multicritère : ne comparez pas les personnes au seul nombre de tâches.">
       <div className="-mx-4 overflow-x-auto px-4">
         <table className="w-full min-w-[640px] text-sm">
           <thead><tr className="text-left text-xs font-medium text-slate-500">
-            <th className="py-2">Personne</th><th>Note</th><th>Terminées</th><th>Points</th><th>Délais (ajusté)</th><th>Premier coup</th><th>Temps</th><th>Bloquées</th><th>Charge 7 j</th>
+            <th className="py-2">Personne</th><th>Note</th><th>Terminées</th><th>Points</th><th>Délais (ajusté)</th><th>Premier coup</th><th>Temps</th><th>Bloquées</th><th>Charge 5 j ouvrés</th>
           </tr></thead>
           <tbody>
             {people.map((p) => {
               const mine = tasks.filter((t) => t.assignee_id === p.id)
               const s = computeStats(mine, rets, P)
-              const w = workload(mine, p.weekly_capacity_minutes, new Date())
+              const w = workload(mine, p.weekly_capacity_minutes, new Date(), work)
               const m = time.filter((x) => x.profile_id === p.id && x.spent_on >= P.startDate && x.spent_on < P.endDate).reduce((a, x) => a + x.minutes, 0)
               return (
                 <tr key={p.id} className="num border-t border-line">

@@ -5,17 +5,18 @@ import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
 import { fetchRefs, fetchReturns, fetchStatusEvents, fetchTasks } from '../lib/api'
 import {
-  computeStats, formatRatio, formatXAF, globalScore, isLate, localDateKey, OPEN_STATUSES, rollingPeriod, workload,
+  computeStats, formatRatio, formatXAF, globalScore, isLate, localDateKey, OPEN_STATUSES, rollingPeriod, workload, workloadLabel,
   DEFAULT_SCORE_WEIGHTS, objectiveProgress,
 } from '../lib/metrics'
 import type { Objective } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, fmtDate, fmtMin } from '../components/ui'
-import { GlobalChronos, TaskCard } from '../components/TaskBits'
+import { GlobalChronos, TaskCard, useWorkHours } from '../components/TaskBits'
 import { EvalForm, FIN, ObjBar, ObjForm, ROLE } from './Team'
 
 /** Espace personnel d'un membre : indicateurs, objectifs, évaluations et tâches ouvertes. */
 export default function MemberSpace({ id }: { id: string }) {
   const { profiles, profile, isManager, financeRead, settings } = useSession()
+  const work = useWorkHours()
   const tz = settings?.timezone ?? 'Africa/Libreville'
   const me = id === profile?.id
   const p = profiles.find((x) => x.id === id)
@@ -44,7 +45,7 @@ export default function MemberSpace({ id }: { id: string }) {
   const score = globalScore(s, settings?.score_weights ?? DEFAULT_SCORE_WEIGHTS)
   const open = mine.filter((t) => OPEN_STATUSES.includes(t.status))
   const late = open.filter((t) => isLate(t, now))
-  const load = workload(mine, p.weekly_capacity_minutes, now)
+  const load = workload(mine, p.weekly_capacity_minutes, now, work)
   const pct = load.taux === null ? null : Math.round(load.taux * 100)
   const minutes = (time.data ?? []).filter((x) => x.spent_on >= P.startDate && x.spent_on < P.endDate).reduce((a, x) => a + x.minutes, 0)
   const minutesPrev = (time.data ?? []).filter((x) => x.spent_on >= PP.startDate && x.spent_on < PP.endDate).reduce((a, x) => a + x.minutes, 0)
@@ -84,7 +85,7 @@ export default function MemberSpace({ id }: { id: string }) {
         <Stat label="Engagements tenus" value={formatRatio(s.engagements)} hint="échéance révisée respectée" />
         <Stat label="Tâches ouvertes" value={open.length} hint={`${s.bloquees} bloquée(s)`} />
         <Stat label="En retard" value={late.length} tone="rose" hint="échéance dépassée" />
-        <Stat label="Charge 7 jours" value={pct === null ? '—' : `${pct} %`} tone={pct !== null && pct > 100 ? 'rose' : 'indigo'} hint={`${fmtMin(load.minutes)} / ${fmtMin(load.capacityMinutes)}`} />
+        <Stat label={workloadLabel(load.workingDays)} value={pct === null ? '—' : `${pct} %`} tone={pct !== null && pct > 100 ? 'rose' : 'indigo'} hint={`${fmtMin(load.minutes)} / ${fmtMin(load.capacityMinutes)}`} />
         <Stat label="Temps saisi" value={fmtMin(minutes)} delta={delta(minutes, minutesPrev)} hint={P.label.toLowerCase()} tone="sky" />
       </div>
 

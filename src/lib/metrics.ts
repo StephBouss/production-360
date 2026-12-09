@@ -358,18 +358,50 @@ export function globalScore(stats: ReturnType<typeof computeStats>, weights: Rec
   return wsum === 0 ? null : Math.round((total / wsum) * 100)
 }
 
-/** Charge : temps restant estimé des tâches ouvertes à échéance dans 7 jours / capacité hebdomadaire. */
-export function workload(tasks: TaskLike[], capacityMinutes: number, now: Date) {
-  const horizon = now.getTime() + 7 * 86400_000
+/**
+ * Fenêtre de charge : les `weekdays` prochains jours du lundi au vendredi (aujourd'hui compris
+ * si la journée de travail n'est pas finie). Les jours fériés restent dans la fenêtre mais
+ * ne comptent pas comme jours ouvrés : ils réduisent la capacité.
+ */
+export function workWindow(now: Date, w: WorkHours, weekdays = 5) {
+  const tz = w.tz ?? 'Africa/Libreville'
+  const p = zonedParts(now, tz)
+  let day = Date.UTC(p.y, p.m - 1, p.d)
+  let seen = 0, workingDays = 0, end = now.getTime()
+  for (let i = 0; i < 40 && seen < weekdays; i++, day += 86400000) {
+    const d = new Date(day)
+    const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate(), dow = d.getUTCDay()
+    if (dow === 0 || dow === 6) continue
+    const midnight = zonedToUtc(y, m, dd, 0, tz).getTime()
+    if (i === 0 && now.getTime() >= midnight + w.endMin * 60000) continue
+    seen++
+    if (!w.isHoliday?.(ymd(y, m, dd))) workingDays++
+    end = zonedToUtc(y, m, dd, 0, tz).getTime() + 86400000
+  }
+  return { end, weekdays: seen, workingDays }
+}
+
+const DEFAULT_WORK: WorkHours = { startMin: 480, endMin: 1020 }
+
+/**
+ * Charge sur les 5 prochains jours ouvrés : temps estimé des tâches ouvertes à échéance dans la fenêtre
+ * (retards compris) / capacité hebdomadaire ramenée au nombre de jours réellement travaillés (fériés exclus).
+ */
+export function workload(tasks: TaskLike[], weeklyCapacityMinutes: number, now: Date, w: WorkHours = DEFAULT_WORK) {
+  const win = workWindow(now, w)
+  const capacityMinutes = Math.round((weeklyCapacityMinutes * win.workingDays) / 5)
   const open = tasks.filter((t) => OPEN_STATUSES.includes(t.status))
-  const planned = open.filter((t) => (effectiveDue(t)?.getTime() ?? Infinity) <= horizon)
+  const planned = open.filter((t) => (effectiveDue(t)?.getTime() ?? Infinity) < win.end)
   const minutes = planned.reduce((s, t) => s + (t.estimate_minutes ?? 0), 0)
   return {
-    minutes, capacityMinutes, open: open.length,
+    minutes, capacityMinutes, open: open.length, workingDays: win.workingDays,
     sansEstimation: planned.filter((t) => t.estimate_minutes === null).length,
     taux: capacityMinutes === 0 ? null : minutes / capacityMinutes,
   }
 }
+
+/** Libellé de la charge : « Charge sur 5 jours ouvrés » (4 si un jour férié tombe dans la fenêtre). */
+export const workloadLabel = (days: number) => `Charge sur ${days} jour${days > 1 ? 's' : ''} ouvré${days > 1 ? 's' : ''}`
 
 // ───────── Périodes (fuseau de l'agence) ─────────
 export interface Period { start: Date; end: Date; startDate: string; endDate: string; label: string }
