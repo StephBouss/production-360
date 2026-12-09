@@ -1,0 +1,21 @@
+-- Production 360 — SUPPRESSION DES DONNÉES DE TEST
+-- Retire les comptes *@p360.test, leurs projets/clients « (test) » et toutes les tâches associées.
+-- À exécuter dans l'éditeur SQL de Supabase quand le test est terminé. Ne touche pas aux données réelles.
+begin;
+create temp table _test_users on commit drop as
+  select id from auth.users where email like '%@p360.test';
+create temp table _test_projects on commit drop as
+  select id from projects where id::text like 'e2000000-%' or client_id::text like 'e1000000-%';
+create temp table _test_tasks on commit drop as
+  select id from tasks
+  where project_id in (select id from _test_projects)
+     or assignee_id in (select id from _test_users)
+     or created_by in (select id from _test_users);
+
+delete from time_entries where task_id in (select id from _test_tasks) or profile_id in (select id from _test_users);
+delete from task_comments where task_id in (select id from _test_tasks);
+delete from tasks where id in (select id from _test_tasks);
+delete from projects where id in (select id from _test_projects);
+delete from clients where id::text like 'e1000000-%';
+delete from auth.users where id in (select id from _test_users); -- supprime aussi les profils (cascade)
+commit;
