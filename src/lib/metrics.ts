@@ -437,8 +437,8 @@ export function localDateKey(d: Date, tz = 'Africa/Libreville') {
 
 // ───────── Facturation des tâches, projets et campagnes ─────────
 export type QuoteStatus = 'brouillon' | 'envoye' | 'accepte' | 'refuse'
-export interface InvoiceDoc { id: string; project_id: string; number: string; amount_ht: number; tax_amount: number; issued_on: string; is_credit_note: boolean }
-export interface QuoteDoc { id: string; project_id: string; number: string; amount_ht: number; tax_amount: number; issued_on: string; status: QuoteStatus; valid_until: string | null }
+export interface InvoiceDoc { id: string; project_id: string; number: string; amount_ht: number; tax_amount: number; issued_on: string; is_credit_note: boolean; file_path?: string | null }
+export interface QuoteDoc { id: string; project_id: string; number: string; amount_ht: number; tax_amount: number; issued_on: string; status: QuoteStatus; valid_until: string | null; file_path?: string | null }
 export interface BillingLink { id: string; task_id: string; invoice_id: string | null; quote_id: string | null; amount_ht: number }
 export interface Earnings { invoiced: number; quoted: number }
 

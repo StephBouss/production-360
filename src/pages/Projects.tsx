@@ -9,7 +9,7 @@ import { OPEN_STATUSES, formatXAF, isLate, projectEarnings, projectFamily } from
 import type { Project, Task } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, cx, fmtDate } from '../components/ui'
 import { GlobalChronos, QuickCreate, TaskCard, taskMatches } from '../components/TaskBits'
-import { DocForm, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
+import { DocForm, DocPdf, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
 
 const KIND_LABEL = { projet: 'Projet', campagne: 'Campagne' } as const
 
@@ -211,6 +211,7 @@ export function ProjectDetail({ id }: { id: string }) {
                     : (d as any).is_credit_note ? <Badge tone="rose">Avoir</Badge> : <Badge tone="indigo">Facture</Badge>}
                   <b>{d.number}</b><span className="text-slate-500">{fmtDate(d.issued_on)}</span>
                   <Badge tone={n ? 'violet' : 'slate'}>{n ? `${n} tâche${n > 1 ? 's' : ''}` : 'Aucune tâche'}</Badge>
+                  <DocPdf kind={kind} doc={d} canWrite={financeWrite} onChange={billing.reload} />
                   <span className="ml-auto">{(d as any).is_credit_note ? '−' : ''}{formatXAF(d.amount_ht)} HT</span>
                 </li>
               ))}

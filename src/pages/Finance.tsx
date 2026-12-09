@@ -4,7 +4,7 @@ import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
 import { fetchRefs, fetchTasks, projectLabel } from '../lib/api'
-import { DocForm, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
+import { DocForm, DocPdf, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
 import { formatXAF, zonedToUtc, localDateKey } from '../lib/metrics'
 import { Badge, Bars, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, fmtDate } from '../components/ui'
 import { parseXaf } from './Clients'
@@ -110,6 +110,7 @@ export default function Finance() {
                 <Badge tone={QUOTE_TONE[x.status as keyof typeof QUOTE_TONE]}>Devis · {QUOTE_STATUS[x.status as keyof typeof QUOTE_STATUS]}</Badge><b>{x.number}</b>
                 <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.issued_on)}</span>
                 <TaskCount n={rows.data!.count('quote_id', x.id)} />
+                <DocPdf kind="devis" doc={x} canWrite={financeWrite} onChange={rows.reload} />
                 {financeWrite && <select className="input !min-h-8 !w-auto text-xs" value={x.status} aria-label="Statut du devis"
                   onChange={async (e) => { await q(supabase.from('quotes').update({ status: e.target.value }).eq('id', x.id)); rows.reload() }}>
                   {Object.entries(QUOTE_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
@@ -119,6 +120,7 @@ export default function Finance() {
                 {x.is_credit_note ? <Badge tone="rose">Avoir</Badge> : <Badge tone="indigo">Facture</Badge>}<b>{x.number}</b>
                 <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.issued_on)}</span>
                 <TaskCount n={rows.data!.count('invoice_id', x.id)} />
+                <DocPdf kind="facture" doc={x} canWrite={financeWrite} onChange={rows.reload} />
                 <span className="ml-auto">{x.is_credit_note ? '−' : ''}{formatXAF(Number(x.amount_ht))} HT · TVA {formatXAF(Number(x.tax_amount))}</span></li>))}
             {tab === 'encaissements' && (rows.data!.pay.length === 0 ? <li className="py-3 text-slate-500">Aucun encaissement ce mois-ci.</li> :
               rows.data!.pay.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-2 py-2">

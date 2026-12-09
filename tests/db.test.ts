@@ -36,7 +36,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on sequences to authenticated;
   `)
   for (const f of readdirSync(MIG).sort()) {
-    if (f.includes('storage_and_cron')) continue // spécifique Supabase (storage, pg_cron)
+    if (f.includes('storage')) continue // spécifique Supabase (storage, pg_cron)
     await db.exec(readFileSync(join(MIG, f), 'utf8'))
   }
   // Comptes : le premier inscrit devient admin
@@ -243,6 +243,11 @@ describe('campagnes et facturation des tâches', () => {
     await as(ADMIN, `insert into task_billing (task_id, invoice_id, amount_ht) values ($1, $2, 200000)`, [t2, invoice])
     await expect(as(ADMIN, `update invoices set amount_ht = 400000 where id = $1`, [invoice])).rejects.toThrow(/inférieur/)
     await expect(as(ADMIN, `insert into task_billing (task_id, invoice_id, quote_id, amount_ht) values ($1, $2, $3, 1)`, [t2, invoice, quote])).rejects.toThrow()
+  })
+  it('le PDF est rangé sous le dossier du document', async () => {
+    await as(ADMIN, `update invoices set file_path = 'invoices/' || id || '/1.pdf' where id = $1`, [invoice])
+    await expect(as(ADMIN, `update invoices set file_path = 'quotes/' || id || '/1.pdf' where id = $1`, [invoice])).rejects.toThrow(/invoices_file_path/)
+    await expect(as(ADMIN, `update quotes set file_path = 'quotes/autre/1.pdf' where id = $1`, [quote])).rejects.toThrow(/quotes_file_path/)
   })
   it('montants : lecture seule pour « read », invisibles pour un collaborateur', async () => {
     expect(await as(MANAGER, `select * from task_billing`)).toHaveLength(3)

@@ -18,7 +18,7 @@ beforeAll(async () => {
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   `)
   for (const f of readdirSync(join(ROOT, 'migrations')).sort()) {
-    if (f.includes('storage_and_cron')) continue
+    if (f.includes('storage')) continue
     await db.exec(readFileSync(join(ROOT, 'migrations', f), 'utf8'))
   }
   // équivalent PGlite de demo_users.sql

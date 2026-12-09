@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { FileText, Link2, Plus, Receipt, Trash2 } from 'lucide-react'
+import { FileDown, FileText, Link2, Paperclip, Plus, Receipt, Trash2 } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
@@ -12,6 +12,52 @@ import { parseXaf } from '../pages/Clients'
 export const QUOTE_STATUS: Record<QuoteStatus, string> = { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé' }
 export const QUOTE_TONE: Record<QuoteStatus, string> = { brouillon: 'slate', envoye: 'sky', accepte: 'mint', refuse: 'rose' }
 const TVA_GABON = 0.18
+const PDF_MAX = 10 * 1024 * 1024
+
+function checkPdf(file: File) {
+  if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) throw new Error('Choisissez un fichier PDF.')
+  if (file.size > PDF_MAX) throw new Error('Le PDF dépasse 10 Mo.')
+}
+
+/** Envoie le PDF d'une facture ou d'un devis dans le bucket privé, puis remplace l'éventuel ancien fichier. */
+export async function uploadDocPdf(kind: 'facture' | 'devis', id: string, file: File, previous?: string | null) {
+  checkPdf(file)
+  const table = kind === 'facture' ? 'invoices' : 'quotes'
+  const path = `${table}/${id}/${Date.now()}.pdf`
+  const { error } = await supabase.storage.from('billing').upload(path, file, { contentType: 'application/pdf' })
+  if (error) throw error
+  try { await q(supabase.from(table).update({ file_path: path }).eq('id', id)) }
+  catch (e) { await supabase.storage.from('billing').remove([path]); throw e }
+  if (previous) await supabase.storage.from('billing').remove([previous])
+}
+
+/** Ouvre le PDF via un lien signé de courte durée (le bucket est privé). */
+export async function openDocPdf(path: string) {
+  const w = window.open('', '_blank') // ouvert tout de suite, sinon bloqué sur mobile
+  const { data, error } = await supabase.storage.from('billing').createSignedUrl(path, 120)
+  if (error) { w?.close(); alert(error.message); return }
+  if (w) w.location.href = data.signedUrl; else window.location.href = data.signedUrl
+}
+
+/** Bouton « PDF » (ouvrir) et, avec le droit d'écriture, « Joindre / Remplacer le PDF ». */
+export function DocPdf({ kind, doc, canWrite, onChange }: { kind: 'facture' | 'devis'; doc: { id: string; file_path?: string | null }; canWrite: boolean; onChange: () => void }) {
+  const [busy, setBusy] = useState(false)
+  async function pick(file: File) {
+    setBusy(true)
+    try { await uploadDocPdf(kind, doc.id, file, doc.file_path); onChange() }
+    catch (e: any) { alert(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      {doc.file_path && <button type="button" className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-50"
+        onClick={() => openDocPdf(doc.file_path!)} title="Ouvrir le PDF"><FileDown className="size-4" />PDF</button>}
+      {canWrite && <label className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs text-slate-500 hover:text-brand-700" title={doc.file_path ? 'Remplacer le PDF' : 'Joindre le PDF'}>
+        <Paperclip className="size-4" />{busy ? 'Envoi…' : doc.file_path ? 'Remplacer' : 'Joindre le PDF'}
+        <input type="file" accept="application/pdf,.pdf" className="hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f) }} />
+      </label>}
+    </span>
+  )
+}
 
 /** Répartit `rest` entre `n` parts entières (la dernière reçoit l'arrondi). */
 function share(rest: number, n: number) {
@@ -33,7 +79,7 @@ export function DocForm({ kind, refs, tasks, initialProjectId, initialTaskIds = 
   const [number, setNumber] = useState(''); const [credit, setCredit] = useState(false)
   const [status, setStatus] = useState<QuoteStatus>('envoye'); const [validUntil, setValidUntil] = useState('')
   const [amount, setAmount] = useState(''); const [tax, setTax] = useState('0'); const [date, setDate] = useState(today)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(''); const [pdf, setPdf] = useState<File | null>(null)
   const [picked, setPicked] = useState<Record<string, string>>(Object.fromEntries(initialTaskIds.map((id) => [id, ''])))
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
 
@@ -67,6 +113,7 @@ export function DocForm({ kind, refs, tasks, initialProjectId, initialTaskIds = 
     try {
       if (preview.error) throw new Error(preview.error)
       if (!number.trim()) throw new Error('Saisissez le numéro.')
+      if (pdf) checkPdf(pdf)
       const total = preview.total
       if (total === null || total <= 0) throw new Error('Saisissez le montant HT, ou les parts des tâches.')
       const t = parseXaf(tax) ?? 0
@@ -78,6 +125,10 @@ export function DocForm({ kind, refs, tasks, initialProjectId, initialTaskIds = 
       if (rows.length) {
         try { await q(supabase.from('task_billing').insert(rows)) }
         catch (e) { await supabase.from(kind === 'facture' ? 'invoices' : 'quotes').delete().eq('id', doc.id); throw e }
+      }
+      if (pdf) {
+        try { await uploadDocPdf(kind, doc.id, pdf) }
+        catch (e: any) { alert(`Le document est enregistré, mais le PDF n'a pas pu être envoyé : ${e.message}. Vous pourrez le joindre depuis la liste.`) }
       }
       onDone()
     } catch (e: any) { setErr(e.message) } finally { setBusy(false) }
@@ -133,6 +184,13 @@ export function DocForm({ kind, refs, tasks, initialProjectId, initialTaskIds = 
           <input className="input" inputMode="numeric" value={tax} onChange={(e) => setTax(e.target.value)} /></Field>
       </div>
       <Field label="Note"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      <Field label={kind === 'facture' ? 'PDF de la facture (facultatif)' : 'PDF du devis (facultatif)'} hint="PDF, 10 Mo maximum.">
+        <label className="tap flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 text-sm text-slate-600">
+          <Paperclip className="size-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{pdf ? pdf.name : 'Choisir le fichier PDF'}</span>
+          {pdf && <button type="button" className="text-xs text-rose-600" onClick={(e) => { e.preventDefault(); setPdf(null) }}>Retirer</button>}
+          <input type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; e.target.value = ''; setPdf(f) }} />
+        </label>
+      </Field>
       {preview.total !== null && !preview.error && (
         <p className="text-sm text-slate-600">Total : <b>{formatXAF(preview.total)} HT</b>{Object.keys(picked).length > 0 && ` · ${Object.keys(picked).length} tâche${Object.keys(picked).length > 1 ? 's' : ''} rattachée${Object.keys(picked).length > 1 ? 's' : ''}`}</p>
       )}
@@ -218,6 +276,7 @@ export function TaskBillingSection({ task, refs }: { task: Task; refs: Refs | nu
                   <li key={l.id} className="flex flex-wrap items-center gap-2 py-2">
                     {inv ? (inv.is_credit_note ? <Badge tone="rose">Avoir</Badge> : <Badge tone="indigo">Facture</Badge>) : <Badge tone={QUOTE_TONE[quo!.status]}>Devis · {QUOTE_STATUS[quo!.status]}</Badge>}
                     <b>{d.number}</b><span className="text-slate-500">{fmtDate(d.issued_on)}</span>
+                    <DocPdf kind={inv ? 'facture' : 'devis'} doc={d} canWrite={financeWrite} onChange={billing.reload} />
                     <span className="ml-auto text-right">{inv?.is_credit_note ? '−' : ''}{formatXAF(l.amount_ht)}<span className="block text-xs text-slate-500">sur {formatXAF(d.amount_ht)} HT</span></span>
                     {financeWrite && <button aria-label="Détacher" title="Détacher de la tâche" className="tap rounded-lg text-slate-400 hover:text-rose-600"
                       onClick={async () => { if (confirm('Détacher ce document de la tâche ? Le document est conservé.')) { await q(supabase.from('task_billing').delete().eq('id', l.id)); billing.reload() } }}>
