@@ -4,8 +4,9 @@ import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import {
   quadrant, suggestUrgency, isLate, classifyFromAnswers, topPriorities, URGENCY_QUESTIONS, IMPORTANCE_QUESTIONS,
-  type Answer, type QualifAnswers, type TaskLike, stageTimes, sumStageTimes, fmtChrono, STAGE_LABEL, type Stage, type StatusEvent, type TaskStatus,
+  type Answer, type QualifAnswers, type TaskLike, stageTimes, sumStageTimes, fmtChrono, STAGE_LABEL, type Stage, type StatusEvent, type TaskStatus, type WorkHours, isWorkingNow,
 } from '../lib/metrics'
+import { isGabonHoliday } from '../lib/holidays'
 import { fetchTasks, projectLabel, localInputToIso, type Refs } from '../lib/api'
 import type { Task } from '../lib/types'
 import { Badge, Button, ErrorBox, Field, QuadrantBadge, Sheet, StatusBadge, cx, fmtDate } from './ui'
@@ -241,18 +242,21 @@ const STAGE_ORDER: Stage[] = ['reception', 'production', 'verification', 'retouc
 export function StageChronos({ t, events }: { t: { status: TaskStatus; received_at: string; delivered_at?: string | null; estimate_minutes?: number | null }; events: StatusEvent[] }) {
   const closed = t.status === 'livree' || t.status === 'annulee'
   useTick(1000, !closed)
-  const r = stageTimes(t, events, new Date())
+  const w = useWorkHours()
+  const now = new Date()
+  const r = stageTimes(t, events, now, w)
+  const off = !r.closed && !isWorkingNow(now, w)
   const est = t.estimate_minutes ? t.estimate_minutes * 60 : null
   return (
     <section className="card space-y-3 p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Timer className="size-4 text-brand-600" />Chronomètre de la tâche</h2>
-          <p className="text-xs text-slate-500">{r.closed ? 'Arrêté à la clôture.' : r.current ? `En cours : ${STAGE_LABEL[r.current]}` : 'En pause'}</p>
+          <p className="text-xs text-slate-500">{r.closed ? 'Arrêté à la clôture.' : off ? 'En pause : hors heures ouvrées' : r.current ? `En cours : ${STAGE_LABEL[r.current]}` : 'En pause'}</p>
         </div>
         <div className="text-right">
           <div className={cx('font-mono text-2xl font-bold tabular-nums', r.closed ? 'text-slate-700' : 'text-brand-700')}>{fmtChrono(r.totalSeconds)}</div>
-          <div className="text-[11px] text-slate-500">depuis la réception</div>
+          <div className="text-[11px] text-slate-500">heures ouvrées depuis la réception</div>
         </div>
       </div>
       <ul className="space-y-1.5">
@@ -263,7 +267,7 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
             <li key={s} className={cx('flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm ring-1',
               live ? 'bg-brand-50 ring-brand-300' : sec > 0 ? 'bg-white/70 ring-slate-200' : 'bg-slate-50/60 text-slate-400 ring-slate-100')}>
               <span className="flex items-center gap-2">
-                <span className={cx('size-2 rounded-full', live ? 'animate-pulse bg-brand-500' : sec > 0 ? 'bg-emerald-500' : 'bg-slate-300')} />
+                <span className={cx('size-2 rounded-full', live ? (off ? 'bg-brand-300' : 'animate-pulse bg-brand-500') : sec > 0 ? 'bg-emerald-500' : 'bg-slate-300')} />
                 {STAGE_LABEL[s]}{s === 'retouche' && r.retouches > 0 && <span className="text-xs text-slate-500">({r.retouches}×)</span>}
               </span>
               <span className={cx('font-mono tabular-nums', live ? 'font-bold text-brand-700' : 'font-semibold')}>{fmtChrono(sec)}</span>
@@ -276,7 +280,7 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
           Production + retouches : {fmtChrono(r.seconds.production + r.seconds.retouche)} pour {fmtChrono(est)} estimées.
         </p>
       )}
-      <p className="text-[11px] text-slate-500">Chaque chronomètre démarre et s’arrête tout seul au changement d’étape (temps écoulé, jours non ouvrés compris).</p>
+      <p className="text-[11px] text-slate-500">Chaque chronomètre démarre et s’arrête tout seul au changement d’étape. Seules les heures ouvrées comptent ({fmtHM(w.startMin)}–{fmtHM(w.endMin)}, du lundi au vendredi, hors jours fériés).</p>
     </section>
   )
 }
@@ -285,12 +289,15 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
 function CardChrono({ t, events }: { t: Task; events: StatusEvent[] }) {
   const closed = t.status === 'livree' || t.status === 'annulee'
   useTick(1000, !closed)
-  const r = stageTimes(t, events, new Date())
+  const w = useWorkHours()
+  const now = new Date()
+  const r = stageTimes(t, events, now, w)
+  const off = !r.closed && !isWorkingNow(now, w)
   return (
     <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-slate-50/80 px-2 py-1 text-[11px] text-slate-600 ring-1 ring-slate-200/70">
       <span className="inline-flex items-center gap-1">
         <Timer className={cx('size-3.5', r.current ? 'text-brand-600' : 'text-slate-400')} />
-        {r.current ? <>{STAGE_LABEL[r.current]} <b className="font-mono tabular-nums text-brand-700">{fmtChrono(r.seconds[r.current])}</b></> : 'Chronomètre arrêté'}
+        {r.current ? <>{STAGE_LABEL[r.current]} <b className="font-mono tabular-nums text-brand-700">{fmtChrono(r.seconds[r.current])}</b>{off && <span className="text-slate-400">(pause)</span>}</> : 'Chronomètre arrêté'}
       </span>
       <span>Total <b className="font-mono tabular-nums">{fmtChrono(r.totalSeconds)}</b></span>
     </div>
@@ -302,12 +309,14 @@ export function GlobalChronos({ tasks, events }: { tasks: Task[]; events: Record
   const running = tasks.some((t) => t.status !== 'livree' && t.status !== 'annulee')
   useTick(1000, running)
   const now = new Date()
-  const g = sumStageTimes(tasks.map((t) => stageTimes(t, events[t.id] ?? [], now)))
+  const w = useWorkHours()
+  const off = !isWorkingNow(now, w)
+  const g = sumStageTimes(tasks.map((t) => stageTimes(t, events[t.id] ?? [], now, w)))
   return (
     <section className="glass mb-4 rounded-2xl p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Timer className="size-4 text-brand-600" />Chronomètre global
-          <span className="text-xs font-normal text-slate-500">{tasks.length} tâche{tasks.length > 1 ? 's' : ''} · {g.running} chronomètre{g.running > 1 ? 's' : ''} en marche</span></h2>
+          <span className="text-xs font-normal text-slate-500">{tasks.length} tâche{tasks.length > 1 ? 's' : ''} · {g.running} chronomètre{g.running > 1 ? 's' : ''} {off ? 'en pause (hors heures ouvrées)' : 'en marche'}</span></h2>
         <span className="font-mono text-xl font-bold tabular-nums text-brand-700">{fmtChrono(g.totalSeconds)}</span>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-3 lg:grid-cols-6">
@@ -321,3 +330,14 @@ export function GlobalChronos({ tasks, events }: { tasks: Task[]; events: Record
     </section>
   )
 }
+
+/** Heures ouvrées de l'agence (paramètres) + jours fériés du Gabon. */
+export function useWorkHours(): WorkHours {
+  const { settings } = useSession()
+  return {
+    startMin: settings?.work_day_start ?? 480, endMin: settings?.work_day_end ?? 1020,
+    tz: settings?.timezone ?? 'Africa/Libreville', isHoliday: isGabonHoliday,
+  }
+}
+
+const fmtHM = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`

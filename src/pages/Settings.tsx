@@ -21,7 +21,7 @@ export default function SettingsPage() {
 }
 
 function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; onSaved: () => void }) {
-  const [v, setV] = useState({ ...s, recipients: s.report_email_recipients.join(', ') })
+  const [v, setV] = useState({ ...s, recipients: s.report_email_recipients.join(', '), ws: minToHm(s.work_day_start ?? 480), we: minToHm(s.work_day_end ?? 1020) })
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [ok, setOk] = useState(false)
   const set = (patch: Partial<typeof v>) => { setV({ ...v, ...patch }); setOk(false) }
   const w = v.score_weights ?? {}
@@ -34,8 +34,11 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
       if (v.report_email_enabled && recipients.length === 0) throw new Error("Indiquez explicitement au moins un destinataire pour l'envoi par e-mail.")
       const th = Number(v.urgency_threshold_hours)
       if (!Number.isInteger(th) || th < 1 || th > 720) throw new Error('Seuil d\'urgence : entre 1 et 720 heures.')
+      const ws = hmToMin(v.ws), we = hmToMin(v.we)
+      if (ws === null || we === null) throw new Error('Heures de journée invalides.')
+      if (ws >= we) throw new Error('L\'heure de fin de journée doit être après l\'heure de début.')
       await q(supabase.from('agency_settings').update({
-        name: v.name, urgency_threshold_hours: th,
+        name: v.name, urgency_threshold_hours: th, work_day_start: ws, work_day_end: we,
         weekly_report_enabled: v.weekly_report_enabled, weekly_report_dow: v.weekly_report_dow, weekly_report_hour: v.weekly_report_hour,
         monthly_report_enabled: v.monthly_report_enabled, monthly_report_hour: v.monthly_report_hour,
         report_email_enabled: v.report_email_enabled, report_email_recipients: recipients,
@@ -50,6 +53,15 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
       <Section title="Agence">
         <Field label="Nom de l'agence"><input className="input" value={v.name} onChange={(e) => set({ name: e.target.value })} /></Field>
         <p className="text-sm text-slate-600">Fuseau : <b>{s.timezone}</b> · Devise : <b>FCFA (XAF)</b>{s.is_demo && <Badge tone="indigo" className="ml-2">Base de démonstration</Badge>}</p>
+      </Section>
+
+      <Section title="Heures ouvrées">
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Début de journée"><input className="input" type="time" step={900} value={v.ws} onChange={(e) => set({ ws: e.target.value })} /></Field>
+          <Field label="Fin de journée"><input className="input" type="time" step={900} value={v.we} onChange={(e) => set({ we: e.target.value })} /></Field>
+        </div>
+        <p className="text-xs text-slate-500">Les chronomètres des tâches ne comptent que ce temps, du lundi au vendredi, hors jours fériés du Gabon
+          {hmToMin(v.ws) !== null && hmToMin(v.we) !== null && hmToMin(v.ws)! < hmToMin(v.we)! && <> : <b>{fmtDur(hmToMin(v.we)! - hmToMin(v.ws)!)}</b> par jour</>}.</p>
       </Section>
 
       <Section title="Priorités (matrice d'Eisenhower)">
@@ -124,3 +136,12 @@ function Catalogue() {
     </Section>
   )
 }
+
+function hmToMin(v: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(v ?? '')
+  if (!m) return null
+  const n = +m[1] * 60 + +m[2]
+  return n >= 0 && n <= 1440 ? n : null
+}
+function minToHm(n: number) { return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` }
+function fmtDur(n: number) { return `${Math.floor(n / 60)} h${n % 60 ? ' ' + String(n % 60).padStart(2, '0') : ''}` }

@@ -11,6 +11,7 @@ export interface Settings {
   monthly_report_enabled: boolean; monthly_report_hour: number
   report_email_enabled: boolean; report_email_recipients: string[]
   score_enabled: boolean; score_weights: Record<string, number>
+  work_day_start: number; work_day_end: number // minutes depuis minuit
 }
 export interface Task extends TaskLike {
   project_id: string | null; service_line_id: string | null; deliverable_id: string | null

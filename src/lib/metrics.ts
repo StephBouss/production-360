@@ -56,10 +56,47 @@ export interface StageTimes {
 
 const emptyStages = (): Record<Stage, number> => ({ reception: 0, production: 0, verification: 0, retouche: 0, client: 0, pause: 0 })
 
+/** Heures ouvrées : seul ce temps est compté par les chronomètres (lundi–vendredi, hors jours fériés). */
+export interface WorkHours {
+  startMin: number                  // début de journée, minutes depuis minuit (480 = 08:00)
+  endMin: number                    // fin de journée (1020 = 17:00)
+  tz?: string
+  isHoliday?: (dateKey: string) => boolean
+}
+
+/** Secondes ouvrées entre deux instants (ms). */
+export function workingSeconds(a: number, b: number, w: WorkHours): number {
+  if (!(b > a)) return 0
+  const tz = w.tz ?? 'Africa/Libreville'
+  const p = zonedParts(new Date(a), tz)
+  let day = Date.UTC(p.y, p.m - 1, p.d)
+  let total = 0
+  for (let i = 0; i < 4000; i++) {
+    const d = new Date(day)
+    const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate(), dow = d.getUTCDay()
+    const midnight = zonedToUtc(y, m, dd, 0, tz).getTime()
+    if (midnight >= b) break
+    if (dow !== 0 && dow !== 6 && !w.isHoliday?.(ymd(y, m, dd))) {
+      const s0 = Math.max(a, midnight + w.startMin * 60000)
+      const s1 = Math.min(b, midnight + w.endMin * 60000)
+      if (s1 > s0) total += s1 - s0
+    }
+    day += 86400000
+  }
+  return Math.floor(total / 1000)
+}
+
+/** Vrai si l'instant tombe dans les heures ouvrées (le chronomètre avance). */
+export function isWorkingNow(now: Date, w: WorkHours): boolean {
+  const t = now.getTime()
+  return workingSeconds(t, t + 1000, w) > 0
+}
+
 export function stageTimes(
   t: { status: TaskStatus; received_at: string; delivered_at?: string | null },
-  events: StatusEvent[], now: Date = new Date(),
+  events: StatusEvent[], now: Date = new Date(), work?: WorkHours,
 ): StageTimes {
+  const span = (a: number, b: number) => (work ? workingSeconds(a, b, work) : Math.floor((b - a) / 1000))
   const seconds = emptyStages()
   const changes = events.filter((e) => e.kind === 'statut' && e.data?.apres)
     .slice().sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
@@ -71,7 +108,7 @@ export function stageTimes(
   let end: number | null = null
   const add = (s: TaskStatus, a: number, b: number) => {
     const st = STAGE_OF[s]
-    if (st && b > a) seconds[st] += Math.floor((b - a) / 1000)
+    if (st && b > a) seconds[st] += span(a, b)
   }
   for (const e of changes) {
     const at = Math.max(Date.parse(e.at), start)
@@ -89,7 +126,7 @@ export function stageTimes(
   }
   const minutes = emptyStages()
   for (const k of Object.keys(seconds) as Stage[]) minutes[k] = Math.round(seconds[k] / 60)
-  const totalSeconds = Math.max(0, Math.floor((end - start) / 1000))
+  const totalSeconds = Math.max(0, end > start ? span(start, end) : 0)
   return {
     seconds, minutes, totalSeconds, total: Math.round(totalSeconds / 60),
     current: closed ? null : STAGE_OF[t.status] ?? null, retouches, sentToClientAt, closed,
@@ -108,12 +145,11 @@ export function sumStageTimes(list: StageTimes[]): { seconds: Record<Stage, numb
   return { seconds, totalSeconds, running }
 }
 
-/** Affichage chronomètre : 2 j 03:12:45 */
+/** Affichage chronomètre en heures (les heures peuvent dépasser 24) : 27:12:45 */
 export function fmtChrono(sec: number): string {
   const s = Math.max(0, Math.floor(sec))
-  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), x = s % 60
-  const hms = [h, m, x].map((n) => String(n).padStart(2, '0')).join(':')
-  return d ? `${d} j ${hms}` : hms
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60
+  return [h, m, x].map((n) => String(n).padStart(2, '0')).join(':')
 }
 export const CAUSE_LABEL: Record<DelayCause, string> = {
   production: 'Erreur / retard de production', client: 'Validation ou retour client', brief: 'Modification du brief',

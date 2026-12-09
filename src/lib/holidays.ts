@@ -62,3 +62,12 @@ export function holidayMap(years: number[]) {
   years.flatMap(gabonHolidays).forEach((h) => m.set(h.date, [...(m.get(h.date) ?? []), h]))
   return m
 }
+
+const yearCache = new Map<number, Set<string>>()
+/** Vrai si la date (AAAA-MM-JJ) est un jour férié au Gabon. */
+export function isGabonHoliday(dateKey: string): boolean {
+  const y = +dateKey.slice(0, 4)
+  let set = yearCache.get(y)
+  if (!set) { set = new Set(gabonHolidays(y).map((h) => h.date)); yearCache.set(y, set) }
+  return set.has(dateKey)
+}

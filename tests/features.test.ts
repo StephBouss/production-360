@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyFromAnswers, scoreLevel, globalScore, computeStats, weeklyPeriod, stageTimes, sumStageTimes, fmtChrono } from '../src/lib/metrics'
+import { classifyFromAnswers, scoreLevel, globalScore, computeStats, weeklyPeriod, stageTimes, sumStageTimes, fmtChrono, workingSeconds, isWorkingNow } from '../src/lib/metrics'
 import { easter, gabonHolidays } from '../src/lib/holidays'
 
 describe('classement automatique par questions', () => {
@@ -86,7 +86,7 @@ describe('stageTimes', () => {
 describe('chronomètres', () => {
   it('format et cumul global', () => {
     expect(fmtChrono(3725)).toBe('01:02:05')
-    expect(fmtChrono(90061)).toBe('1 j 01:01:01')
+    expect(fmtChrono(90061)).toBe('25:01:01')
     const a = stageTimes({ status: 'en_cours', received_at: '2026-12-01T08:00:00Z' }, [], new Date('2026-12-01T09:00:00Z'))
     const b = stageTimes({ status: 'livree', received_at: '2026-12-01T08:00:00Z', delivered_at: '2026-12-01T08:30:00Z' }, [
       { kind: 'statut', at: '2026-12-01T08:30:00Z', data: { avant: 'en_validation', apres: 'livree' } }])
@@ -95,5 +95,33 @@ describe('chronomètres', () => {
     expect(g.seconds.verification).toBe(1800)
     expect(g.totalSeconds).toBe(5400)
     expect(g.running).toBe(1)
+  })
+})
+
+describe('heures ouvrées (Libreville, UTC+1)', () => {
+  const w = { startMin: 480, endMin: 1020, isHoliday: (k: string) => k === '2026-12-25' }
+  const T = (s: string) => Date.parse(s)
+  it('ignore la nuit et le week-end', () => {
+    // vendredi 16:00 → lundi 09:00 (heure locale) = 1 h + 1 h
+    expect(workingSeconds(T('2026-12-04T15:00:00Z'), T('2026-12-07T08:00:00Z'), w)).toBe(7200)
+  })
+  it('ignore les jours fériés', () => {
+    // jeudi 24/12 16:00 → lundi 28/12 09:00 : 1 h (jeudi) + 0 (25 férié) + 1 h (lundi)
+    expect(workingSeconds(T('2026-12-24T15:00:00Z'), T('2026-12-28T08:00:00Z'), w)).toBe(7200)
+  })
+  it('borne au début et à la fin de journée', () => {
+    // mardi 06:00 → 20:00 local = 9 h ouvrées
+    expect(workingSeconds(T('2026-12-08T05:00:00Z'), T('2026-12-08T19:00:00Z'), w)).toBe(9 * 3600)
+    expect(isWorkingNow(new Date('2026-12-08T10:00:00Z'), w)).toBe(true)
+    expect(isWorkingNow(new Date('2026-12-08T17:30:00Z'), w)).toBe(false)
+    expect(isWorkingNow(new Date('2026-12-05T10:00:00Z'), w)).toBe(false)
+  })
+  it('stageTimes ne compte que les heures ouvrées', () => {
+    const r = stageTimes({ status: 'en_cours', received_at: '2026-12-04T15:00:00Z' },
+      [{ kind: 'statut', at: '2026-12-04T15:30:00Z', data: { avant: 'a_faire', apres: 'en_cours' } }],
+      new Date('2026-12-07T08:00:00Z'), w)
+    expect(r.seconds.reception).toBe(1800)
+    expect(r.seconds.production).toBe(1800 + 3600)
+    expect(r.totalSeconds).toBe(7200)
   })
 })
