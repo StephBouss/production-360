@@ -1,6 +1,8 @@
 -- Production 360 — SUPPRESSION DES DONNÉES DE TEST
 -- Retire les comptes *@p360.test, leurs campagnes/projets/clients « (test) », devis, factures et toutes les tâches associées.
 -- À exécuter dans l'éditeur SQL de Supabase quand le test est terminé. Ne touche pas aux données réelles.
+-- PDF des factures de test : Supabase interdit de les supprimer en SQL. Avant ce script, supprimez dans
+-- Storage > billing > invoices les dossiers e5000000-… (ou retirez-les depuis l'application).
 begin;
 create temp table _test_users on commit drop as
   select id from auth.users where email like '%@p360.test';
