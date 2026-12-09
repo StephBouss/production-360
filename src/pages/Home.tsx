@@ -6,7 +6,7 @@ import { useSession, nameOf } from '../lib/session'
 import { fetchRefs, fetchReturns, fetchTasks } from '../lib/api'
 import {
   computeStats, doneAt, financeIndicators, formatRatio, formatXAF, globalScore, isLate, localDateKey, OPEN_STATUSES,
-  rollingPeriod, topPriorities, workload, type Period, type Ratio,
+  rollingPeriod, topPriorities, workload, DEFAULT_SCORE_WEIGHTS, SCORE_LABEL, scoreLevel, type Period, type Ratio, type ScoreLevel,
 } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Bars, Button, Card, Empty, ErrorBox, Loading, PageHeader, QuadrantBadge, Section, Segmented, Sheet, Stat, fmtMin } from '../components/ui'
@@ -90,7 +90,8 @@ export default function Home() {
     const type = line ? refs.data?.types.find((x) => x.id === line.service_type_id)?.name : t.is_internal ? 'Travaux internes' : 'Non rattaché'
     byType.set(type ?? 'Non rattaché', (byType.get(type ?? 'Non rattaché') ?? 0) + 1)
   })
-  const score = settings?.score_enabled ? globalScore(s, settings.score_weights) : undefined
+  const weights = settings?.score_weights && Object.keys(settings.score_weights).length ? settings.score_weights : DEFAULT_SCORE_WEIGHTS
+  const score = globalScore(s, weights), scorePrev = globalScore(sp, weights)
 
   return (
     <div className="space-y-4">
@@ -102,6 +103,8 @@ export default function Home() {
         </>} />
 
       {team && <p className="rounded-xl bg-brand-50/80 px-3 py-2 text-sm text-brand-800">Vue « Mon équipe » : chaque tâche de l’équipe est comptée une seule fois, y compris les vôtres. Vos réalisations personnelles sont dans « Ma performance » — ne pas les additionner.</p>}
+
+      <ScoreCard score={score} prev={scorePrev} stats={s} weights={weights} team={team} prevLabel={PP.label.toLowerCase()} />
 
       <Section title="Trois priorités proposées pour aujourd’hui">
         {prios.length === 0 ? <Empty title="Rien d’urgent" hint="Aucune tâche active à proposer." /> : (
@@ -163,8 +166,7 @@ export default function Home() {
         </Section>
       </div>
 
-      {team && <TeamTable tasks={tasks.data} rets={rets} P={P} time={time.data ?? []} />}
-      {score !== undefined && <Card><b>Score global (facultatif) :</b> {score === null ? 'Non calculable' : `${score} / 100`} — moyenne pondérée {Object.entries(settings!.score_weights).map(([k, w]) => `${k} × ${w}`).join(' + ')}.</Card>}
+      {team && <TeamTable tasks={tasks.data} rets={rets} P={P} time={time.data ?? []} weights={weights} />}
 
       <Sheet open={!!drill} onClose={() => setDrill(null)} title={drill?.title ?? ''}>
         <p className="mb-3 text-sm text-slate-600">{drill?.explain}</p>
@@ -175,7 +177,46 @@ export default function Home() {
   )
 }
 
-function TeamTable({ tasks, rets, P, time }: { tasks: Task[]; rets: any[]; P: Period; time: any[] }) {
+const LEVEL: Record<ScoreLevel, { ring: string; text: string; bar: string; chip: string; label: string }> = {
+  vert: { ring: 'ring-emerald-200 bg-emerald-50/70', text: 'text-emerald-700', bar: 'bg-emerald-500', chip: 'bg-emerald-100 text-emerald-800', label: 'Bonne performance' },
+  orange: { ring: 'ring-amber-200 bg-amber-50/70', text: 'text-amber-700', bar: 'bg-amber-500', chip: 'bg-amber-100 text-amber-800', label: 'À surveiller' },
+  rouge: { ring: 'ring-rose-200 bg-rose-50/70', text: 'text-rose-700', bar: 'bg-rose-500', chip: 'bg-rose-100 text-rose-800', label: 'À redresser' },
+  gris: { ring: 'ring-slate-200 bg-white/70', text: 'text-slate-500', bar: 'bg-slate-300', chip: 'bg-slate-100 text-slate-600', label: 'Pas assez de données' },
+}
+
+export function ScoreChip({ score }: { score: number | null }) {
+  const l = LEVEL[scoreLevel(score)]
+  return <span className={`inline-block rounded-md px-1.5 py-0.5 text-xs font-bold ${l.chip}`}>{score === null ? '—' : `${score} %`}</span>
+}
+
+function ScoreCard({ score, prev, stats, weights, team, prevLabel }:
+  { score: number | null; prev: number | null; stats: ReturnType<typeof computeStats>; weights: Record<string, number>; team: boolean; prevLabel: string }) {
+  const l = LEVEL[scoreLevel(score)]
+  const parts: Record<string, Ratio> = { delais: stats.delais_ajustes, premier_coup: stats.premier_coup, engagements: stats.engagements }
+  return (
+    <div className={`glass rounded-2xl p-4 ring-1 ${l.ring}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-slate-600">{team ? 'Note de performance de l’équipe' : 'Ma note de performance'}</div>
+          <div className="flex items-baseline gap-3">
+            <span className={`text-4xl font-bold ${l.text}`}>{score === null ? 'Non calculable' : `${score} %`}</span>
+            <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${l.chip}`}>{l.label}</span>
+          </div>
+          {score !== null && prev !== null && <div className="text-xs text-slate-500">{score >= prev ? '↑' : '↓'} {Math.abs(score - prev)} pts vs {prevLabel}</div>}
+        </div>
+        <ul className="grid gap-1 text-sm">
+          {Object.entries(weights).filter(([k, w]) => w > 0 && k in parts).map(([k, w]) => (
+            <li key={k} className="flex justify-between gap-4"><span className="text-slate-600">{SCORE_LABEL[k] ?? k} <span className="text-xs text-slate-400">× {w}</span></span><b>{formatRatio(parts[k])}</b></li>
+          ))}
+        </ul>
+      </div>
+      <div className="mt-3 h-2.5 rounded-full bg-slate-200"><div className={`h-2.5 rounded-full ${l.bar}`} style={{ width: `${score ?? 0}%` }} /></div>
+      <p className="mt-2 text-xs text-slate-500">Moyenne pondérée des critères ci-dessus. Vert ≥ 80 %, orange de 60 à 79 %, rouge sous 60 %.{score === null && ' Il faut au moins une tâche terminée avec échéance sur la période.'}</p>
+    </div>
+  )
+}
+
+function TeamTable({ tasks, rets, P, time, weights }: { tasks: Task[]; rets: any[]; P: Period; time: any[]; weights: Record<string, number> }) {
   const { profiles } = useSession()
   const people = profiles.filter((p) => p.active && p.role !== 'finance')
   return (
@@ -184,7 +225,7 @@ function TeamTable({ tasks, rets, P, time }: { tasks: Task[]; rets: any[]; P: Pe
       <div className="-mx-4 overflow-x-auto px-4">
         <table className="w-full min-w-[640px] text-sm">
           <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-400">
-            <th className="py-2">Personne</th><th>Terminées</th><th>Points</th><th>Délais (ajusté)</th><th>Premier coup</th><th>Temps</th><th>Bloquées</th><th>Charge 7 j</th>
+            <th className="py-2">Personne</th><th>Note</th><th>Terminées</th><th>Points</th><th>Délais (ajusté)</th><th>Premier coup</th><th>Temps</th><th>Bloquées</th><th>Charge 7 j</th>
           </tr></thead>
           <tbody>
             {people.map((p) => {
@@ -194,7 +235,7 @@ function TeamTable({ tasks, rets, P, time }: { tasks: Task[]; rets: any[]; P: Pe
               const m = time.filter((x) => x.profile_id === p.id && x.spent_on >= P.startDate && x.spent_on < P.endDate).reduce((a, x) => a + x.minutes, 0)
               return (
                 <tr key={p.id} className="border-t border-slate-200/70">
-                  <td className="py-2.5 font-medium">{p.full_name}</td><td>{s.terminees}</td><td>{s.volume_pondere}</td>
+                  <td className="py-2.5 font-medium">{p.full_name}</td><td><ScoreChip score={globalScore(s, weights)} /></td><td>{s.terminees}</td><td>{s.volume_pondere}</td>
                   <td title={`${s.delais_ajustes.num}/${s.delais_ajustes.den}`}>{formatRatio(s.delais_ajustes)}</td>
                   <td title={`${s.premier_coup.num}/${s.premier_coup.den}`}>{formatRatio(s.premier_coup)}</td>
                   <td>{fmtMin(m)}</td><td>{s.bloquees}</td><td>{w.taux === null ? 'Non calculable' : `${Math.round(w.taux * 100)} %`}</td>

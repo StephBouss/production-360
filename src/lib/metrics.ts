@@ -129,7 +129,46 @@ export function quadrant(t: TaskLike, now: Date, thresholdHours = 48): Quadrant 
   return urgency === 'urgent' ? 'Q3' : 'Q4'
 }
 
-const ACTIONABLE: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'a_corriger']
+// ───────── Questionnaire de classement (création de tâche) ─────────
+export type Answer = boolean | null // null = pas encore répondu
+export const URGENCY_QUESTIONS = [
+  { key: 'bloque', label: 'Quelqu’un attend-il cette tâche pour avancer (client, collègue, imprimeur) ?' },
+  { key: 'consequence', label: 'Un retard de 24 h aurait-il une conséquence immédiate (diffusion, impression, rendez-vous) ?' },
+] as const
+export const IMPORTANCE_QUESTIONS = [
+  { key: 'client', label: 'Est-ce un livrable pour un client ?' },
+  { key: 'engagement', label: 'Un engagement est-il en jeu (délai promis, contrat, campagne) ?' },
+  { key: 'risque', label: 'Ne pas la faire créerait-il un risque (perte de client, pénalité, image) ?' },
+  { key: 'objectif', label: 'Fait-elle avancer un objectif de l’agence ?' },
+] as const
+export type QualifAnswers = Partial<Record<(typeof URGENCY_QUESTIONS)[number]['key'] | (typeof IMPORTANCE_QUESTIONS)[number]['key'], Answer>>
+
+/**
+ * Classe automatiquement une tâche à partir des réponses.
+ * Urgence : un « oui » suffit → urgente. Deux « non » → l'échéance décide (null) ; sans échéance → non urgente.
+ * Importance : au moins 2 « oui » sur 4 → importante ; si 2 « oui » ne sont plus atteignables → peu importante ; sinon à qualifier.
+ */
+export function classifyFromAnswers(a: QualifAnswers, hasDue: boolean) {
+  const u = URGENCY_QUESTIONS.map((x) => a[x.key] ?? null)
+  const urgency: TaskLike['urgency'] = u.some((v) => v === true) ? 'urgent'
+    : u.every((v) => v === false) ? (hasDue ? null : 'non_urgent') : null
+  const i = IMPORTANCE_QUESTIONS.map((x) => a[x.key] ?? null)
+  const yes = i.filter((v) => v === true).length, open = i.filter((v) => v === null).length
+  const importance: TaskLike['importance'] = yes >= 2 ? 'important' : yes + open < 2 ? 'peu_important' : null
+  return { urgency, importance }
+}
+
+// ───────── Note de performance ─────────
+export const DEFAULT_SCORE_WEIGHTS = { delais: 40, premier_coup: 30, engagements: 30 }
+export const SCORE_LABEL: Record<string, string> = { delais: 'Délais (ajusté)', premier_coup: 'Premier coup', engagements: 'Engagements tenus' }
+export type ScoreLevel ='vert' | 'orange' | 'rouge' | 'gris'
+/** Vert ≥ 80 %, orange de 60 à 79 %, rouge < 60 %, gris si non calculable. */
+export function scoreLevel(score: number | null): ScoreLevel {
+  if (score === null) return 'gris'
+  return score >= 80 ? 'vert' : score >= 60 ? 'orange' : 'rouge'
+}
+
+const ACTIONABLE: TaskStatus[] =['a_planifier', 'a_faire', 'en_cours', 'a_corriger']
 /** Trois priorités proposées pour aujourd'hui (simple proposition, rien n'est modifié). */
 export function topPriorities(tasks: TaskLike[], now: Date, thresholdHours = 48, n = 3) {
   const rank: Record<Quadrant, number> = { Q1: 0, Q2: 1, A_QUALIFIER: 2, Q3: 3, Q4: 4 }
@@ -176,7 +215,7 @@ export function computeStats(tasks: TaskLike[], returns: { task_id: string; caus
   }
 }
 
-/** Score global facultatif : formule visible, critères pondérés configurables. null si un critère manque. */
+/** Note globale en % : moyenne pondérée des critères calculables (poids renormalisés). null si aucun ne l'est. */
 export function globalScore(stats: ReturnType<typeof computeStats>, weights: Record<string, number>) {
   const map: Record<string, number | null> = {
     delais: stats.delais_ajustes.taux, premier_coup: stats.premier_coup.taux, engagements: stats.engagements.taux,
@@ -184,7 +223,7 @@ export function globalScore(stats: ReturnType<typeof computeStats>, weights: Rec
   let total = 0, wsum = 0
   for (const [k, w] of Object.entries(weights)) {
     if (!(k in map) || w <= 0) continue
-    if (map[k] === null) return null
+    if (map[k] === null) continue
     total += map[k]! * w; wsum += w
   }
   return wsum === 0 ? null : Math.round((total / wsum) * 100)

@@ -76,8 +76,8 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
         </Field>
       </Section>
 
-      <Section title="Score global (facultatif)">
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={v.score_enabled} onChange={(e) => set({ score_enabled: e.target.checked })} /> Afficher un score global (désactivé par défaut)</label>
+      <Section title="Note de performance">
+        <p className="text-sm text-slate-600">Affichée en % sur l’accueil : vert ≥ 80 %, orange de 60 à 79 %, rouge sous 60 %. Réglez ici le poids de chaque critère.</p>
         <div className="grid grid-cols-3 gap-2">
           {[['delais', 'Délais'], ['premier_coup', 'Premier coup'], ['engagements', 'Engagements']].map(([k, l]) => (
             <Field key={k} label={`Poids ${l}`}><input className="input" inputMode="numeric" value={w[k] ?? 0}

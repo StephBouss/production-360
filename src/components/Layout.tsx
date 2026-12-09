@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Home, ListTodo, Grid2x2, FileBarChart, MoreHorizontal, Building2, Wallet, Users, Settings, LogOut, WifiOff } from 'lucide-react'
+import { Home, ListTodo, Grid2x2, CalendarDays, FileBarChart, MoreHorizontal, Building2, Wallet, Users, Settings, LogOut, WifiOff } from 'lucide-react'
 import { useSession } from '../lib/session'
 import { useOnline } from '../lib/useAsync'
 import { supabase } from '../lib/supabase'
@@ -20,6 +20,7 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
     { href: '/', label: 'Accueil', icon: Home },
     { href: '/taches', label: 'Tâches', icon: ListTodo },
     { href: '/priorites', label: 'Priorités', icon: Grid2x2 },
+    { href: '/calendrier', label: 'Calendrier', icon: CalendarDays },
     { href: '/rapports', label: 'Rapports', icon: FileBarChart },
   ]
   const more = [
@@ -68,7 +69,7 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
 
       {/* Barre d'onglets (mobile) */}
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {[...main, { href: '/plus', label: 'Plus', icon: MoreHorizontal }].map((m) => {
             const active = m.href === '/plus' ? ['/plus', '/clients', '/finances', '/equipe', '/parametres'].some(is) : is(m.href)
             return (

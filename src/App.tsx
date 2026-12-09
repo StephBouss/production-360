@@ -7,6 +7,7 @@ import Home from './pages/Home'
 import Tasks from './pages/Tasks'
 import TaskDetail from './pages/TaskDetail'
 import Priorities from './pages/Priorities'
+import Calendar from './pages/Calendar'
 import Reports from './pages/Reports'
 import ReportView from './pages/ReportView'
 import Clients from './pages/Clients'
@@ -27,6 +28,7 @@ function Routes() {
   else if (path === '/taches') page = <Tasks />
   else if ((m = match('/taches/:id', path))) page = <TaskDetail id={m.id} />
   else if (path === '/priorites') page = <Priorities />
+  else if (path === '/calendrier') page = <Calendar />
   else if (path === '/rapports') page = <Reports />
   else if ((m = match('/rapports/:id', path))) page = <ReportView id={m.id} />
   else if (path === '/plus') page = <MorePage />
