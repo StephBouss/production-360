@@ -77,7 +77,7 @@ export default function MemberSpace({ id }: { id: string }) {
         {score !== null && <div className="text-right"><div className="text-3xl font-semibold text-brand-600">{score} %</div><div className="text-xs text-slate-500">note globale · {P.label.toLowerCase()}</div></div>}
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stat-grid lg:grid-cols-4">
         <Stat label="Tâches terminées" value={s.terminees} delta={delta(s.terminees, sp.terminees)} hint={`${s.volume_pondere} pts de complexité`} tone="mint" />
         <Stat label="Dans les délais" value={formatRatio(s.delais_ajustes)} hint="hors retards non imputables" />
         <Stat label="Validé du premier coup" value={formatRatio(s.premier_coup)} hint={`${s.corrections_production} correction(s) production`} tone="sky" />
@@ -105,8 +105,7 @@ export default function MemberSpace({ id }: { id: string }) {
         </>}
       </Section>
 
-      <Section title="Évaluations" action={isManager && !me && <Button onClick={() => setSheet('eval')}>Évaluer</Button>}>
-        <p className="text-xs text-slate-500">Privées : visibles uniquement par la personne évaluée, l'auteur et la direction.</p>
+      <Section title="Évaluations" info="Privées : visibles uniquement par la personne évaluée, l'auteur et la direction." action={isManager && !me && <Button onClick={() => setSheet('eval')}>Évaluer</Button>}>
         {evals.loading ? <Loading /> : evals.error ? <ErrorBox error={evals.error} /> : (evals.data ?? []).length === 0 ? <p className="text-sm text-slate-500">Aucune évaluation.</p> : (
           <div className="space-y-2">{evals.data!.map((e) => (
             <div key={e.id} className="rounded-2xl border border-slate-200 bg-white/70 p-3 text-sm">

@@ -68,7 +68,7 @@ export default function Calendar() {
         </>} />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-        <section className="glass rounded-2xl p-3 md:p-4">
+        <section className="surface rounded-xl p-3 md:p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <Button kind="ghost" aria-label="Mois précédent" onClick={() => shift(-1)}><ChevronLeft className="size-5" /></Button>
             <div className="text-center">
@@ -77,7 +77,7 @@ export default function Calendar() {
             </div>
             <Button kind="ghost" aria-label="Mois suivant" onClick={() => shift(1)}><ChevronRight className="size-5" /></Button>
           </div>
-          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-500">
             {DAYS.map((d) => <div key={d} className="py-1">{d}</div>)}
           </div>
           <div className="grid grid-cols-7 gap-1">

@@ -81,8 +81,7 @@ export default function Team() {
         )}
       </Section>
 
-      <Section title="Évaluations">
-        <p className="text-xs text-slate-500">Privées : visibles uniquement par la personne évaluée, l'auteur et la direction.</p>
+      <Section title="Évaluations" info="Privées : visibles uniquement par la personne évaluée, l'auteur et la direction.">
         {evals.loading ? <Loading /> : evals.error ? <ErrorBox error={evals.error} /> : (evals.data ?? []).length === 0 ? <Empty title="Aucune évaluation" /> : (
           <div className="space-y-2">{evals.data!.map((e) => (
             <div key={e.id} className="rounded-2xl border border-slate-200 bg-white/70 p-3 text-sm">

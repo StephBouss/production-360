@@ -98,7 +98,7 @@ export default function ReportView({ id }: { id: string }) {
       </div>
 
       {fin && (
-        <Section title="Finances de la période (FCFA)">
+        <Section title="Finances de la période (FCFA)" info="Ces quatre indicateurs sont distincts et ne s'additionnent pas.">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label="Commandé HT" value={formatXAF(fin.commande_ht)} />
             <Kpi label="Livré HT" value={formatXAF(fin.livre_ht)} />
@@ -109,7 +109,6 @@ export default function ReportView({ id }: { id: string }) {
             Marge estimée : <b>{formatXAF(fin.marge_estimee)}</b>{fin.marge_incomplete && <Badge tone="amber" className="ml-2">Estimation incomplète</Badge>}
             {' · '}Non attribué : <b>{formatXAF(fin.non_attribue_ht)}</b>
           </p>
-          <p className="text-xs text-slate-500">Ces quatre indicateurs sont distincts et ne s'additionnent pas.</p>
         </Section>
       )}
       {d.finance_perso && (

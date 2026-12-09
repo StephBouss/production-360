@@ -8,7 +8,7 @@ import { cx } from './ui'
 export const Logo = () => (
   <div className="flex items-center gap-2">
     <img src="/icon.svg" alt="" className="size-8" />
-    <span className="text-[17px] font-semibold tracking-tight text-slate-900">Production<span className="text-brand-500"> 360</span></span>
+    <span className="text-[16px] font-semibold tracking-[-0.01em] text-slate-900">Production 360</span>
   </div>
 )
 
@@ -34,49 +34,48 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
   const roleLabel = { admin: 'Administrateur', manager: 'Responsable Production', member: 'Collaborateur', finance: 'Finance' }
 
   return (
-    <div className="min-h-screen md:flex md:gap-4 md:p-4">
+    <div className="min-h-screen md:flex">
       {/* Barre latérale (ordinateur) */}
-      <aside className="glass no-print sticky top-4 hidden h-[calc(100vh-2rem)] w-60 shrink-0 flex-col rounded-3xl p-4 md:flex">
-        <div className="px-2 pb-6 pt-1"><Logo /></div>
-        <nav className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Pilotage</p>
+      <aside className="no-print sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-line bg-white px-3 py-4 md:flex">
+        <div className="px-2 pb-6"><Logo /></div>
+        <nav className="space-y-0.5">
           {main.map((m) => <NavItem key={m.href} {...m} active={is(m.href)} />)}
-          <p className="px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Gestion</p>
+          <div className="mx-3 my-3 border-t border-line" />
           {more.map((m) => <NavItem key={m.href} {...m} active={is(m.href)} />)}
         </nav>
-        <div className="mt-auto border-t border-slate-200/70 pt-3">
+        <div className="mt-auto border-t border-line pt-3">
           <div className="flex items-center gap-2 px-2">
-            <div className="flex size-9 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">{profile?.full_name?.[0]?.toUpperCase() ?? '?'}</div>
+            <div className="flex size-8 items-center justify-center rounded-full bg-slate-100 text-[13px] font-semibold text-slate-700">{profile?.full_name?.[0]?.toUpperCase() ?? '?'}</div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">{profile?.full_name}</div>
               <div className="truncate text-xs text-slate-500">{profile && roleLabel[profile.role]}</div>
             </div>
-            <button aria-label="Se déconnecter" title="Se déconnecter" className="tap flex items-center justify-center rounded-lg text-slate-500 hover:bg-white" onClick={() => supabase.auth.signOut()}><LogOut className="size-4" /></button>
+            <button aria-label="Se déconnecter" title="Se déconnecter" className="tap flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => supabase.auth.signOut()}><LogOut className="size-4" /></button>
           </div>
         </div>
       </aside>
 
       <div className="min-w-0 flex-1">
         {!online && (
-          <div role="status" className="no-print sticky top-0 z-40 flex items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900 md:rounded-2xl">
-            <WifiOff className="size-4" /> Hors connexion : les données affichées peuvent être anciennes et aucune modification ne sera enregistrée tant que la connexion n’est pas rétablie.
+          <div role="status" className="no-print sticky top-0 z-40 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            <WifiOff className="size-4" /> Hors connexion. Les modifications seront possibles au retour du réseau.
           </div>
         )}
         {settings?.is_demo && (
-          <div className="no-print bg-brand-500 px-4 py-1.5 text-center text-xs font-semibold text-white md:rounded-2xl">MODE DÉMONSTRATION — données fictives</div>
+          <div className="no-print border-b border-brand-100 bg-brand-50 px-4 py-1.5 text-center text-xs font-medium text-brand-700">Mode démonstration : données fictives</div>
         )}
-        <header className="no-print flex items-center justify-between px-4 pb-1 pt-4 md:hidden"><Logo /></header>
-        <main className="mx-auto max-w-7xl px-4 pb-28 pt-3 md:px-2 md:pb-8">{children}</main>
+        <header className="no-print flex items-center justify-between border-b border-line bg-white px-4 py-3 md:hidden"><Logo /></header>
+        <main className="mx-auto max-w-6xl px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8">{children}</main>
       </div>
 
       {/* Barre d'onglets (mobile) */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-white/80 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
         <div className="grid grid-cols-6">
           {[...main, { href: '/plus', label: 'Plus', icon: MoreHorizontal }].map((m) => {
             const active = m.href === '/plus' ? ['/plus', '/moi', '/projets', '/clients', '/finances', '/equipe', '/parametres'].some(is) : is(m.href)
             return (
               <a key={m.href} href={`#${m.href}`} className={cx('flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', active ? 'text-brand-600' : 'text-slate-500')}>
-                <m.icon className={cx('size-5', active && 'stroke-[2.4]')} />{m.label}
+                <m.icon className={cx('size-5', active && 'stroke-[2.2]')} />{m.label}
               </a>
             )
           })}
@@ -88,8 +87,8 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
 
 function NavItem({ href, label, icon: Icon, active }: { href: string; label: string; icon: any; active: boolean }) {
   return (
-    <a href={`#${href}`} className={cx('flex min-h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition', active ? 'bg-brand-100/80 text-brand-700' : 'text-slate-600 hover:bg-white/70')}>
-      <Icon className="size-[18px]" />{label}
+    <a href={`#${href}`} aria-current={active ? 'page' : undefined} className={cx('flex min-h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors', active ? 'bg-slate-100 font-medium text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900')}>
+      <Icon className={cx('size-4', active ? 'text-brand-600' : 'text-slate-400')} />{label}
     </a>
   )
 }
@@ -106,14 +105,14 @@ export function MorePage() {
   ]
   return (
     <div className="space-y-3">
-      <h1 className="text-2xl font-semibold">Plus</h1>
+      <h1 className="text-[22px] font-semibold text-slate-900">Plus</h1>
       {items.filter((i) => i.show).map((i) => (
-        <a key={i.href} href={`#${i.href}`} className="glass flex min-h-16 items-center gap-3 rounded-2xl p-4">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><i.icon className="size-5" /></div>
-          <div><div className="font-semibold">{i.label}</div><div className="text-sm text-slate-500">{i.hint}</div></div>
+        <a key={i.href} href={`#${i.href}`} className="surface flex min-h-14 items-center gap-3 rounded-xl px-4 py-3">
+          <i.icon className="size-5 text-slate-400" />
+          <div className="font-medium text-slate-800">{i.label}</div>
         </a>
       ))}
-      <button onClick={() => supabase.auth.signOut()} className="glass flex min-h-14 w-full items-center gap-3 rounded-2xl p-4 text-left text-rose-700">
+      <button onClick={() => supabase.auth.signOut()} className="surface flex min-h-14 w-full items-center gap-3 rounded-xl px-4 text-left text-rose-700">
         <LogOut className="size-5" /> Se déconnecter <span className="ml-auto text-sm text-slate-500">{profile?.email}</span>
       </button>
     </div>

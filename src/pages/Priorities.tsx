@@ -75,11 +75,11 @@ export default function Priorities() {
       <div className="hidden space-y-4 md:block">
         <div className="grid grid-cols-[auto_1fr_1fr] gap-x-4 gap-y-3">
           <span />
-          <span className="text-center text-xs font-semibold uppercase tracking-wider text-slate-400">Urgent</span>
-          <span className="text-center text-xs font-semibold uppercase tracking-wider text-slate-400">Non urgent</span>
-          <span className="flex items-center justify-center text-xs font-semibold uppercase tracking-wider text-slate-400 [writing-mode:vertical-rl] rotate-180">Important</span>
+          <span className="text-center text-xs font-medium text-slate-500">Urgent</span>
+          <span className="text-center text-xs font-medium text-slate-500">Non urgent</span>
+          <span className="flex items-center justify-center text-xs font-medium text-slate-500 [writing-mode:vertical-rl] rotate-180">Important</span>
           <Column q="Q1" /><Column q="Q2" />
-          <span className="flex items-center justify-center text-xs font-semibold uppercase tracking-wider text-slate-400 [writing-mode:vertical-rl] rotate-180">Peu important</span>
+          <span className="flex items-center justify-center text-xs font-medium text-slate-500 [writing-mode:vertical-rl] rotate-180">Peu important</span>
           <Column q="Q3" /><Column q="Q4" />
         </div>
         <div className="pl-8"><Column q="A_QUALIFIER" wide /></div>
@@ -93,7 +93,7 @@ function MatrixCard({ t, th, onQualify }: { t: Task; th: number; onQualify: (t: 
   const sugg = suggestUrgency(t, new Date(), th)
   const due = t.due_revised ?? t.due_initial
   return (
-    <div className="glass rounded-xl p-3">
+    <div className="surface rounded-xl p-3">
       <a href={`#/taches/${t.id}`} className="block font-semibold leading-snug">{t.title}</a>
       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
         <StatusBadge s={t.status} />{due && <span>{fmtDate(due, true)}</span>}

@@ -71,7 +71,7 @@ export default function Projects() {
           <Button kind="primary" onClick={() => setCreating('projet')}><Plus className="size-4" />Projet</Button>
         </div>} />
 
-      <div className="glass flex flex-wrap items-center gap-2 rounded-2xl p-3">
+      <div className="surface flex flex-wrap items-center gap-2 rounded-xl p-3">
         <label className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <input className="input !pl-9" placeholder="Rechercher…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Rechercher" />

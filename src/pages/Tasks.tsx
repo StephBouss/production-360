@@ -37,7 +37,7 @@ export default function Tasks() {
       <PageHeader title="Tâches" subtitle="Demandes, prestations et travaux internes."
         actions={<Button kind="primary" onClick={() => setCreating(true)}><Plus className="size-4" />Nouvelle tâche</Button>} />
 
-      <div className="glass mb-4 space-y-3 rounded-2xl p-3">
+      <div className="surface mb-4 space-y-3 rounded-xl p-3">
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[200px] flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -95,7 +95,7 @@ function Kanban({ tasks, onMove }: { tasks: Task[]; onMove: (t: Task, s: TaskSta
             <div className="mb-2 flex items-center justify-between px-1 text-sm font-semibold text-slate-700">{STATUS_LABEL[s]}<span className="text-xs text-slate-500">{col.length}</span></div>
             <div className="space-y-2">
               {col.map((t) => (
-                <div key={t.id} className="glass rounded-xl p-3">
+                <div key={t.id} className="surface rounded-xl p-3">
                   <a href={`#/taches/${t.id}`} className="block text-sm font-semibold leading-snug">{t.title}</a>
                   {effectiveDue(t) && <div className="mt-1 text-xs text-slate-500">Échéance {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' }).format(effectiveDue(t)!)}</div>}
                   <select aria-label="Changer le statut" className="input mt-2 !py-1.5 text-xs" value={t.status} onChange={(e) => onMove(t, e.target.value as TaskStatus)}>
@@ -127,7 +127,7 @@ function Calendar({ tasks }: { tasks: Task[] }) {
   const undated = tasks.filter((t) => !effectiveDue(t)).length
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-      <div className="glass rounded-2xl p-3">
+      <div className="surface rounded-xl p-3">
         <div className="mb-2 flex items-center justify-between">
           <button aria-label="Mois précédent" className="tap flex items-center justify-center rounded-lg hover:bg-white" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft className="size-5" /></button>
           <div className="font-semibold capitalize">{new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(month)}</div>

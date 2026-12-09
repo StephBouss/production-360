@@ -9,7 +9,7 @@ import {
   rollingPeriod, topPriorities, workload, DEFAULT_SCORE_WEIGHTS, SCORE_LABEL, scoreLevel, type Period, type Ratio, type ScoreLevel,
 } from '../lib/metrics'
 import type { Task } from '../lib/types'
-import { Bars, Button, Card, Empty, ErrorBox, Loading, PageHeader, QuadrantBadge, Section, Segmented, Sheet, Stat, fmtMin } from '../components/ui'
+import { Bars, Button, Empty, ErrorBox, Info, Loading, PageHeader, QuadrantBadge, Section, Segmented, Sheet, Stat, fmtMin } from '../components/ui'
 import { QuickCreate, TaskCard } from '../components/TaskBits'
 
 async function loadFinance(p: Period) {
@@ -79,7 +79,7 @@ export default function Home() {
     const pct = Math.round(((a - b) / b) * 100)
     return { text: `${pct >= 0 ? '↑' : '↓'} ${Math.abs(pct)} % vs ${PP.label.toLowerCase()}`, good: pct === 0 ? null : (pct > 0) === higherIsGood }
   }
-  const rdelta = (a: Ratio, b: Ratio) => a.taux === null || b.taux === null ? { text: 'comparaison non calculable', good: null }
+  const rdelta = (a: Ratio, b: Ratio) => a.taux === null || b.taux === null ? null
     : { text: `${a.taux >= b.taux ? '↑' : '↓'} ${Math.abs(Math.round((a.taux - b.taux) * 100))} pts`, good: a.taux === b.taux ? null : a.taux > b.taux }
   const ratioExplain = (r: Ratio, what: string) => <>{what} : <b>{r.num}</b> / <b>{r.den}</b> → {formatRatio(r)}{r.den === 0 && ' (dénominateur nul)'}</>
 
@@ -94,72 +94,69 @@ export default function Home() {
   const score = globalScore(s, weights), scorePrev = globalScore(sp, weights)
 
   return (
-    <div className="space-y-4">
-      <PageHeader title={`Bonjour ${profile!.full_name.split(' ')[0]}`} subtitle={`${P.label} · comparé aux ${PP.label.toLowerCase()}`}
+    <div className="space-y-5">
+      <PageHeader title={`Bonjour ${profile!.full_name.split(' ')[0]}`} subtitle={`${P.label}, comparés aux ${PP.label.toLowerCase()}`}
         actions={<>
           {isManager && <Segmented value={view} onChange={setView} options={[{ value: 'moi', label: 'Ma performance' }, { value: 'equipe', label: 'Mon équipe' }]} />}
           <Segmented value={range} onChange={setRange} options={[{ value: '7j', label: '7 jours' }, { value: 'mois', label: 'Ce mois' }]} />
           <Button kind="primary" onClick={() => setCreating(true)}><Plus className="size-4" />Tâche</Button>
         </>} />
 
-      {team && <p className="rounded-xl bg-brand-50/80 px-3 py-2 text-sm text-brand-800">Vue « Mon équipe » : chaque tâche de l’équipe est comptée une seule fois, y compris les vôtres. Vos réalisations personnelles sont dans « Ma performance » — ne pas les additionner.</p>}
-
       <ScoreCard score={score} prev={scorePrev} stats={s} weights={weights} team={team} prevLabel={PP.label.toLowerCase()} />
 
-      <Section title="Trois priorités proposées pour aujourd’hui">
-        {prios.length === 0 ? <Empty title="Rien d’urgent" hint="Aucune tâche active à proposer." /> : (
+      <Section title="Priorités du jour" info="Proposition : tâches Q1 puis Q2, par échéance, hors tâches bloquées. Rien n’est modifié automatiquement.">
+        {prios.length === 0 ? <Empty title="Rien d’urgent aujourd’hui" /> : (
           <ol className="grid gap-2 md:grid-cols-3">
             {prios.map(({ t, q }, i) => (
-              <li key={t.id}><a href={`#/taches/${t.id}`} className="flex h-full gap-3 rounded-xl bg-white/80 p-3 ring-1 ring-slate-200 hover:ring-brand-300">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-white">{i + 1}</span>
-                <span className="min-w-0"><span className="block font-semibold leading-snug">{t.title}</span><span className="mt-1 block"><QuadrantBadge q={q} /></span>
+              <li key={t.id}><a href={`#/taches/${t.id}`} className="flex h-full gap-3 rounded-lg border border-line p-3 transition-colors hover:border-slate-300 hover:bg-slate-50">
+                <span className="num flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">{i + 1}</span>
+                <span className="min-w-0"><span className="block font-medium leading-snug text-slate-900">{t.title}</span><span className="mt-1 block"><QuadrantBadge q={q} /></span>
                   {team && <span className="mt-1 block text-xs text-slate-500">{nameOf(profiles, t.assignee_id)}</span>}</span>
               </a></li>
             ))}
           </ol>
         )}
-        <p className="text-xs text-slate-500">Proposition : Q1 puis Q2 par échéance, hors tâches bloquées. Rien n’est modifié automatiquement.</p>
       </Section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Tâches du jour" value={dueToday.length} hint="échéance aujourd’hui" onClick={() => setDrill({ title: 'Tâches du jour', explain: 'Tâches ouvertes dont l’échéance (révisée sinon initiale) tombe aujourd’hui, heure de Libreville.', tasks: dueToday })} />
-        <Stat label="En retard" value={late.length} tone="rose" hint="échéance dépassée" onClick={() => setDrill({ title: 'Tâches en retard', explain: 'Tâches ouvertes, non validées, dont l’échéance est dépassée.', tasks: late })} />
+      <div className="stat-grid lg:grid-cols-4">
+        <Stat label="Tâches du jour" value={dueToday.length} onClick={() => setDrill({ title: 'Tâches du jour', explain: 'Tâches ouvertes dont l’échéance (révisée sinon initiale) tombe aujourd’hui, heure de Libreville.', tasks: dueToday })} />
+        <Stat label="En retard" value={late.length} tone="rose" onClick={() => setDrill({ title: 'Tâches en retard', explain: 'Tâches ouvertes, non validées, dont l’échéance est dépassée.', tasks: late })} />
         <Stat label="Blocages" value={blocked.length} tone="rose" onClick={() => setDrill({ title: 'Tâches bloquées', explain: 'Tâches signalées bloquées, avec la personne dont on attend une action.', tasks: blocked })} />
-        <Stat label="Vérification interne & client" value={waiting.length} tone="sky" onClick={() => setDrill({ title: 'En attente de validation ou de retour client', explain: 'Statuts « En validation interne » et « En attente client ».', tasks: waiting })} />
-        <Stat label="Livrables terminés" value={s.terminees} delta={delta(s.terminees, sp.terminees)} spark={spark} hint={`${s.volume_pondere} pts de complexité`}
+        <Stat label="En validation" value={waiting.length} tone="sky" onClick={() => setDrill({ title: 'En attente de validation ou de retour client', explain: 'Statuts « En validation interne » et « En attente client ».', tasks: waiting })} />
+        <Stat label="Terminées" value={s.terminees} delta={delta(s.terminees, sp.terminees)} spark={spark}
           onClick={() => setDrill({ title: 'Terminés sur la période', explain: <>Validés en interne (ou livrés) entre le {P.startDate} et le {P.endDate} exclu. Volume pondéré : {s.volume_pondere} points{s.sans_complexite > 0 && ` (${s.sans_complexite} sans complexité renseignée)`}.</>, tasks: done })} />
-        <Stat label="Temps passé" value={fmtMin(minutes)} tone="mint" delta={delta(minutes, minutesPrev)} hint={`prévu ${fmtMin(s.temps_prevu_min)} (tâches terminées)`} />
-        <Stat label="Respect des délais" value={formatRatio(s.delais_ajustes)} tone="mint" delta={rdelta(s.delais_ajustes, sp.delais_ajustes)} hint={`brut ${formatRatio(s.delais)}`}
+        <Stat label="Temps passé" value={fmtMin(minutes)} tone="mint" delta={delta(minutes, minutesPrev)} info={`Temps saisi sur la période. Prévu sur les tâches terminées : ${fmtMin(s.temps_prevu_min)}.`} />
+        <Stat label="Respect des délais" value={formatRatio(s.delais_ajustes)} tone="mint" delta={rdelta(s.delais_ajustes, sp.delais_ajustes)}
           onClick={() => setDrill({ title: 'Respect des délais', explain: <>{ratioExplain(s.delais, 'Brut — remis avant l’échéance initiale')}<br />{ratioExplain(s.delais_ajustes, 'Ajusté — hors retards dus au client, au brief, à une dépendance ou à une autre personne')}<br />{ratioExplain(s.engagements, 'Engagements tenus (échéance révisée)')}</>, tasks: done })} />
-        <Stat label="Qualité (premier coup)" value={formatRatio(s.premier_coup)} delta={rdelta(s.premier_coup, sp.premier_coup)} hint={`${s.corrections_production} correction(s) de production`}
+        <Stat label="Validé du premier coup" value={formatRatio(s.premier_coup)} delta={rdelta(s.premier_coup, sp.premier_coup)}
           onClick={() => setDrill({ title: 'Validation du premier coup', explain: <>{ratioExplain(s.premier_coup, 'Terminées sans retouche')}<br />Corrections dues à une erreur de production : {s.corrections_production} · autres causes (non imputées) : {s.corrections_autres}</>, tasks: done })} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Section title="Charge de travail (7 prochains jours)">
-          <div className="text-3xl font-semibold">{load.taux === null ? 'Non calculable' : `${Math.round(load.taux * 100)} %`}</div>
-          <div className="h-2 rounded-full bg-slate-200"><div className={`h-2 rounded-full ${load.taux && load.taux > 1 ? 'bg-rose-500' : 'bg-brand-500'}`} style={{ width: `${Math.min(100, (load.taux ?? 0) * 100)}%` }} /></div>
-          <p className="text-sm text-slate-600">{fmtMin(load.minutes)} estimées sur {fmtMin(load.capacityMinutes)} disponibles.{load.sansEstimation > 0 && ` ${load.sansEstimation} tâche(s) sans estimation non comptée(s).`}</p>
+        <Section title="Charge à 7 jours" info={load.sansEstimation > 0 ? `${load.sansEstimation} tâche(s) sans estimation ne sont pas comptées.` : undefined}>
+          <div className="num text-[22px] font-semibold text-slate-900">{load.taux === null ? '—' : `${Math.round(load.taux * 100)} %`}</div>
+          <div className="h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full ${load.taux && load.taux > 1 ? 'bg-rose-500' : 'bg-brand-500'}`} style={{ width: `${Math.min(100, (load.taux ?? 0) * 100)}%` }} /></div>
+          <p className="num text-sm text-slate-500">{fmtMin(load.minutes)} sur {fmtMin(load.capacityMinutes)}</p>
         </Section>
         <Section title="Répartition par prestation">
-          {byType.size === 0 ? <p className="text-sm text-slate-500">Aucune tâche terminée sur la période.</p> :
+          {byType.size === 0 ? <p className="text-sm text-slate-500">Aucune tâche terminée.</p> :
             <Bars rows={[...byType.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)} format={(n) => `${n} terminée(s)`} />}
         </Section>
-        <Section title={team && financeRead ? 'Valeur financière (HT / TTC séparés)' : 'Ma contribution financière'}>
+        <Section title={team && financeRead ? 'Finances de la période' : 'Ma contribution'}
+          info={team && financeRead ? 'Quatre indicateurs distincts, à ne pas additionner. HT et TTC sont séparés.' : 'Part de la valeur livrée qui vous est explicitement attribuée sur la période.'}>
           {team && financeRead ? (fin.error ? <ErrorBox error={fin.error} /> : !fin.data ? <Loading /> : (
             <dl className="grid grid-cols-2 gap-3 text-sm">
               {([['Commandé', 'commande_ht', 'HT'], ['Production livrée', 'livre_ht', 'HT'], ['Facturé net', 'facture_ht', 'HT'], ['Encaissé net', 'encaisse_ttc', 'TTC']] as const).map(([l, k, b]) => (
-                <div key={k} className="rounded-xl bg-white/70 p-2.5">
-                  <dt className="text-xs text-slate-500">{l} ({b})</dt><dd className="font-semibold">{formatXAF(fin.data![k])}</dd>
-                  {finPrev.data && <dd className="text-[11px] text-slate-500">avant : {formatXAF(finPrev.data[k])}</dd>}
+                <div key={k}>
+                  <dt className="text-xs text-slate-500">{l} {b}</dt><dd className="num font-semibold text-slate-900">{formatXAF(fin.data![k])}</dd>
+                  {finPrev.data && <dd className="num text-xs text-slate-400">avant : {formatXAF(finPrev.data[k])}</dd>}
                 </div>
               ))}
-              <p className="col-span-2 text-xs text-slate-500">Quatre indicateurs distincts : ne jamais les additionner.</p>
             </dl>
           )) : (
             <div>
-              <div className="text-2xl font-semibold">{formatXAF(myContribution)}</div>
-              <p className="text-sm text-slate-500">Part de la valeur livrée qui vous est explicitement attribuée sur la période ({(contrib.data ?? []).length} livrable(s)).</p>
+              <div className="num text-[22px] font-semibold text-slate-900">{formatXAF(myContribution)}</div>
+              <p className="text-sm text-slate-500">{(contrib.data ?? []).length} livrable(s)</p>
               <ul className="mt-2 space-y-1 text-sm">{(contrib.data ?? []).map((c) => <li key={c.deliverable_id} className="flex justify-between gap-2"><span className="truncate">{c.title} · {c.share_bp / 100} %</span><b>{formatXAF(Number(c.contribution_xaf))}</b></li>)}</ul>
             </div>
           )}
@@ -178,10 +175,10 @@ export default function Home() {
 }
 
 const LEVEL: Record<ScoreLevel, { ring: string; text: string; bar: string; chip: string; label: string }> = {
-  vert: { ring: 'ring-emerald-200 bg-emerald-50/70', text: 'text-emerald-700', bar: 'bg-emerald-500', chip: 'bg-emerald-100 text-emerald-800', label: 'Bonne performance' },
-  orange: { ring: 'ring-amber-200 bg-amber-50/70', text: 'text-amber-700', bar: 'bg-amber-500', chip: 'bg-amber-100 text-amber-800', label: 'À surveiller' },
-  rouge: { ring: 'ring-rose-200 bg-rose-50/70', text: 'text-rose-700', bar: 'bg-rose-500', chip: 'bg-rose-100 text-rose-800', label: 'À redresser' },
-  gris: { ring: 'ring-slate-200 bg-white/70', text: 'text-slate-500', bar: 'bg-slate-300', chip: 'bg-slate-100 text-slate-600', label: 'Pas assez de données' },
+  vert: { ring: '', text: 'text-emerald-700', bar: 'bg-emerald-500', chip: 'bg-emerald-100 text-emerald-800', label: 'Bonne performance' },
+  orange: { ring: '', text: 'text-amber-700', bar: 'bg-amber-500', chip: 'bg-amber-100 text-amber-800', label: 'À surveiller' },
+  rouge: { ring: '', text: 'text-rose-700', bar: 'bg-rose-500', chip: 'bg-rose-100 text-rose-800', label: 'À redresser' },
+  gris: { ring: '', text: 'text-slate-500', bar: 'bg-slate-300', chip: 'bg-slate-100 text-slate-600', label: 'Pas assez de données' },
 }
 
 export function ScoreChip({ score }: { score: number | null }) {
@@ -194,24 +191,30 @@ function ScoreCard({ score, prev, stats, weights, team, prevLabel }:
   const l = LEVEL[scoreLevel(score)]
   const parts: Record<string, Ratio> = { delais: stats.delais_ajustes, premier_coup: stats.premier_coup, engagements: stats.engagements }
   return (
-    <div className={`glass rounded-2xl p-4 ring-1 ${l.ring}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-sm font-semibold text-slate-600">{team ? 'Note de performance de l’équipe' : 'Ma note de performance'}</div>
-          <div className="flex items-baseline gap-3">
-            <span className={`text-4xl font-bold ${l.text}`}>{score === null ? 'Non calculable' : `${score} %`}</span>
-            <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${l.chip}`}>{l.label}</span>
+    <div className="surface rounded-xl p-4 md:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1 text-[13px] text-slate-500">
+            {team ? 'Note de performance de l’équipe' : 'Ma note de performance'}
+            <Info label="Comment la note est calculée">
+              Moyenne pondérée des critères affichés à droite. Vert à partir de 80 %, orange de 60 à 79 %, rouge sous 60 %.
+              {score === null && ' Il faut au moins une tâche terminée avec échéance sur la période.'}
+              {team && ' En vue équipe, chaque tâche est comptée une seule fois : ne pas additionner avec « Ma performance ».'}
+            </Info>
           </div>
-          {score !== null && prev !== null && <div className="text-xs text-slate-500">{score >= prev ? '↑' : '↓'} {Math.abs(score - prev)} pts vs {prevLabel}</div>}
+          <div className="mt-1 flex items-baseline gap-3">
+            <span className={`num text-[34px] font-semibold leading-none tracking-[-0.02em] ${l.text}`}>{score === null ? '—' : `${score} %`}</span>
+            <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${l.chip}`}>{l.label}</span>
+            {score !== null && prev !== null && <span className="num text-xs text-slate-500">{score >= prev ? '+' : '−'}{Math.abs(score - prev)} pts</span>}
+          </div>
         </div>
-        <ul className="grid gap-1 text-sm">
-          {Object.entries(weights).filter(([k, w]) => w > 0 && k in parts).map(([k, w]) => (
-            <li key={k} className="flex justify-between gap-4"><span className="text-slate-600">{SCORE_LABEL[k] ?? k} <span className="text-xs text-slate-400">× {w}</span></span><b>{formatRatio(parts[k])}</b></li>
+        <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+          {Object.entries(weights).filter(([k, w]) => w > 0 && k in parts).map(([k]) => (
+            <div key={k}><dt className="text-xs text-slate-500">{SCORE_LABEL[k] ?? k}</dt><dd className="num font-semibold text-slate-900">{formatRatio(parts[k])}</dd></div>
           ))}
-        </ul>
+        </dl>
       </div>
-      <div className="mt-3 h-2.5 rounded-full bg-slate-200"><div className={`h-2.5 rounded-full ${l.bar}`} style={{ width: `${score ?? 0}%` }} /></div>
-      <p className="mt-2 text-xs text-slate-500">Moyenne pondérée des critères ci-dessus. Vert ≥ 80 %, orange de 60 à 79 %, rouge sous 60 %.{score === null && ' Il faut au moins une tâche terminée avec échéance sur la période.'}</p>
+      <div className="mt-4 h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full ${l.bar}`} style={{ width: `${score ?? 0}%` }} /></div>
     </div>
   )
 }
@@ -220,11 +223,10 @@ function TeamTable({ tasks, rets, P, time, weights }: { tasks: Task[]; rets: any
   const { profiles } = useSession()
   const people = profiles.filter((p) => p.active && p.role !== 'finance')
   return (
-    <Section title="Par collaborateur">
-      <p className="text-xs text-slate-500">Lecture multicritère : ne comparez pas les personnes au seul nombre de tâches.</p>
+    <Section title="Par collaborateur" info="Lecture multicritère : ne comparez pas les personnes au seul nombre de tâches.">
       <div className="-mx-4 overflow-x-auto px-4">
         <table className="w-full min-w-[640px] text-sm">
-          <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-400">
+          <thead><tr className="text-left text-xs font-medium text-slate-500">
             <th className="py-2">Personne</th><th>Note</th><th>Terminées</th><th>Points</th><th>Délais (ajusté)</th><th>Premier coup</th><th>Temps</th><th>Bloquées</th><th>Charge 7 j</th>
           </tr></thead>
           <tbody>
@@ -234,7 +236,7 @@ function TeamTable({ tasks, rets, P, time, weights }: { tasks: Task[]; rets: any
               const w = workload(mine, p.weekly_capacity_minutes, new Date())
               const m = time.filter((x) => x.profile_id === p.id && x.spent_on >= P.startDate && x.spent_on < P.endDate).reduce((a, x) => a + x.minutes, 0)
               return (
-                <tr key={p.id} className="border-t border-slate-200/70">
+                <tr key={p.id} className="num border-t border-line">
                   <td className="py-2.5 font-medium">{p.full_name}</td><td><ScoreChip score={globalScore(s, weights)} /></td><td>{s.terminees}</td><td>{s.volume_pondere}</td>
                   <td title={`${s.delais_ajustes.num}/${s.delais_ajustes.den}`}>{formatRatio(s.delais_ajustes)}</td>
                   <td title={`${s.premier_coup.num}/${s.premier_coup.den}`}>{formatRatio(s.premier_coup)}</td>

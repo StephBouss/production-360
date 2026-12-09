@@ -97,7 +97,7 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
         </Field>
       </Section>
 
-      <Section title="Note de performance">
+      <Section title="Note de performance" info="Les indicateurs non calculables sont exclus du score, et les poids sont renormalisés.">
         <p className="text-sm text-slate-600">Affichée en % sur l’accueil : vert ≥ 80 %, orange de 60 à 79 %, rouge sous 60 %. Réglez ici le poids de chaque critère.</p>
         <div className="grid grid-cols-3 gap-2">
           {[['delais', 'Délais'], ['premier_coup', 'Premier coup'], ['engagements', 'Engagements']].map(([k, l]) => (
@@ -105,7 +105,6 @@ function AgencyForm({ s, readOnly, onSaved }: { s: Settings; readOnly: boolean; 
               onChange={(e) => set({ score_weights: { ...w, [k]: Math.max(0, Number(e.target.value) || 0) } })} /></Field>
           ))}
         </div>
-        <p className="text-xs text-slate-500">Les indicateurs non calculables sont exclus du score, et les poids sont renormalisés.</p>
       </Section>
 
       {!readOnly && <>

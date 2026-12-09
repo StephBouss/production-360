@@ -20,7 +20,7 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="glass w-full max-w-sm space-y-4 rounded-3xl p-6">
+      <form onSubmit={submit} className="surface w-full max-w-sm space-y-4 rounded-xl p-6">
         <Logo />
         <div>
           <h1 className="text-xl font-semibold">{mode === 'in' ? 'Connexion' : 'Créer un compte'}</h1>

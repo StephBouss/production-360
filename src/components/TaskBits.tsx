@@ -9,7 +9,7 @@ import {
 import { isGabonHoliday } from '../lib/holidays'
 import { fetchTasks, projectLabel, localInputToIso, type Refs } from '../lib/api'
 import type { Task } from '../lib/types'
-import { Badge, Button, ErrorBox, Field, QuadrantBadge, Sheet, StatusBadge, cx, fmtDate } from './ui'
+import { Badge, Button, ErrorBox, Field, Info, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate } from './ui'
 
 export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | null; compact?: boolean; events?: StatusEvent[] }) {
   const { profiles, settings } = useSession()
@@ -17,19 +17,19 @@ export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | n
   const late = isLate(t, now)
   const due = t.due_revised ?? t.due_initial
   return (
-    <a href={`#/taches/${t.id}`} className="glass block rounded-2xl p-3.5 transition hover:bg-white/90 active:scale-[.99]">
+    <a href={`#/taches/${t.id}`} className="surface block rounded-xl p-3.5 transition-colors hover:border-slate-300">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-semibold leading-snug text-slate-900">{t.title}</div>
+          <div className="font-medium leading-snug text-slate-900">{t.title}</div>
           {!compact && <div className="truncate text-xs text-slate-500">{projectLabel(refs, t.project_id) ?? (t.is_internal ? 'Travail interne' : 'Sans projet')}</div>}
         </div>
         <StatusBadge s={t.status} />
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
         <QuadrantBadge q={quadrant(t, now, settings?.urgency_threshold_hours)} />
         {t.blocked && <Badge tone="rose"><Lock className="size-3" />Bloquée</Badge>}
         {late && <Badge tone="rose">En retard</Badge>}
-        {due && <span className={cx('inline-flex items-center gap-1', late && 'font-semibold text-rose-600')}><CalendarClock className="size-3.5" />{fmtDate(due, true)}{t.due_revised && ' (révisée)'}</span>}
+        {due && <span className={cx('inline-flex items-center gap-1', late && 'font-medium text-rose-600')}><CalendarClock className="size-3.5" />{fmtDate(due, true)}{t.due_revised && ' (révisée)'}</span>}
         <span className="inline-flex items-center gap-1"><User className="size-3.5" />{nameOf(profiles, t.assignee_id)}</span>
       </div>
       {events && <CardChrono t={t} events={events} />}
@@ -41,8 +41,8 @@ export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | n
 function YesNo({ label, value, onChange }: { label: string; value: Answer; onChange: (v: Answer) => void }) {
   const opt = (v: boolean, text: string) => (
     <button type="button" aria-pressed={value === v} onClick={() => onChange(value === v ? null : v)}
-      className={cx('min-h-9 rounded-lg border px-3 text-sm font-semibold transition',
-        value === v ? (v ? 'border-brand-500 bg-brand-500 text-white' : 'border-slate-500 bg-slate-600 text-white') : 'border-slate-200 bg-white/80 text-slate-700 hover:bg-white')}>
+      className={cx('min-h-9 rounded-md border px-3 text-sm font-medium transition-colors',
+        value === v ? (v ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-600 bg-slate-600 text-white') : 'border-line bg-white text-slate-700 hover:bg-slate-50')}>
       {text}
     </button>
   )
@@ -59,9 +59,9 @@ export function QualifyQuestions({ answers, onChange }: { answers: QualifAnswers
   const answer = (k: keyof QualifAnswers) => (v: Answer) => onChange({ ...answers, [k]: v })
   return (
     <>
-      <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">Urgence</div>
+      <div className="text-[13px] font-medium text-slate-500">Urgence</div>
       {URGENCY_QUESTIONS.map((x) => <YesNo key={x.key} label={x.label} value={answers[x.key] ?? null} onChange={answer(x.key)} />)}
-      <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Importance</div>
+      <div className="mt-3 border-t border-line pt-3 text-[13px] font-medium text-slate-500">Importance</div>
       {IMPORTANCE_QUESTIONS.map((x) => <YesNo key={x.key} label={x.label} value={answers[x.key] ?? null} onChange={answer(x.key)} />)}
     </>
   )
@@ -79,16 +79,12 @@ export function QualifySection({ t, canEdit, onApply }: { t: Task; canEdit: bool
   const current = quadrant(t, now, th)
   const preview = quadrant({ ...t, ...next }, now, th)
   return (
-    <section className="glass space-y-2 rounded-2xl p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[17px] font-semibold text-slate-900">Classement de la tâche</h2>
-        <span className="flex items-center gap-1.5 text-sm text-slate-600">Actuel : <QuadrantBadge q={current} /></span>
-      </div>
-      {!canEdit ? <p className="text-sm text-slate-500">Seuls la personne affectée, le créateur ou un responsable peuvent requalifier la tâche.</p> : <>
-        <p className="text-sm text-slate-600">Répondez aux questions pour recalculer l’urgence et l’importance.</p>
-        <div className="rounded-xl bg-white/60 p-3 ring-1 ring-slate-200"><QualifyQuestions answers={answers} onChange={setAnswers} /></div>
+    <Section title="Classement" collapsible defaultOpen={false} meta={<QuadrantBadge q={current} />}
+      info="Répondez aux questions pour recalculer l’urgence et l’importance. Seuls la personne affectée, le créateur ou un responsable peuvent requalifier la tâche.">
+      {!canEdit ? <p className="text-sm text-slate-500">Vous ne pouvez pas requalifier cette tâche.</p> : <div className="space-y-3">
+        <div><QualifyQuestions answers={answers} onChange={setAnswers} /></div>
         {answered && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
             <span className="flex items-center gap-2 text-sm text-slate-600">Nouveau classement : <QuadrantBadge q={preview} /></span>
             <span className="flex gap-2">
               <Button type="button" kind="ghost" onClick={() => setAnswers({})}>Effacer</Button>
@@ -98,8 +94,8 @@ export function QualifySection({ t, canEdit, onApply }: { t: Task; canEdit: bool
             </span>
           </div>
         )}
-      </>}
-    </section>
+      </div>}
+    </Section>
   )
 }
 
@@ -218,7 +214,6 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
         </div>
         {error && <ErrorBox error={error} />}
         <Button kind="primary" className="w-full" disabled={busy}>{busy ? 'Enregistrement…' : 'Créer la tâche'}</Button>
-        <p className="text-center text-xs text-slate-500">Les autres détails (brief, checklist, temps…) se complètent dans la fiche.</p>
       </form>
     </Sheet>
   )
@@ -248,39 +243,37 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
   const off = !r.closed && !isWorkingNow(now, w)
   const est = t.estimate_minutes ? t.estimate_minutes * 60 : null
   return (
-    <section className="card space-y-3 p-4">
+    <section className="surface space-y-3 rounded-xl p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 font-semibold text-slate-900"><Timer className="size-4 text-brand-600" />Chronomètre de la tâche</h2>
+          <h2 className="flex items-center gap-1.5 text-[15px] font-semibold text-slate-900">Chronomètre
+            <Info>Chaque chronomètre démarre et s’arrête tout seul au changement d’étape. Seules les heures ouvrées comptent ({fmtHM(w.startMin)}–{fmtHM(w.endMin)}{w.lunchStart != null && w.lunchEnd != null ? `, sans la pause ${fmtHM(w.lunchStart)}–${fmtHM(w.lunchEnd)}` : ''}, du lundi au vendredi, hors jours fériés).</Info></h2>
           <p className="text-xs text-slate-500">{r.closed ? 'Arrêté à la clôture.' : off ? 'En pause : hors heures ouvrées' : r.current ? `En cours : ${STAGE_LABEL[r.current]}` : 'En pause'}</p>
         </div>
         <div className="text-right">
-          <div className={cx('font-mono text-2xl font-bold tabular-nums', r.closed ? 'text-slate-700' : 'text-brand-700')}>{fmtChrono(r.totalSeconds)}</div>
-          <div className="text-[11px] text-slate-500">heures ouvrées depuis la réception</div>
+          <div className={cx('num text-2xl font-semibold', r.closed ? 'text-slate-700' : 'text-slate-900')}>{fmtChrono(r.totalSeconds)}</div>
         </div>
       </div>
-      <ul className="space-y-1.5">
+      <ul className="divide-y divide-line">
         {STAGE_ORDER.filter((s) => s !== 'pause' || r.seconds.pause > 0).map((s) => {
           const live = r.current === s
           const sec = r.seconds[s]
           return (
-            <li key={s} className={cx('flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm ring-1',
-              live ? 'bg-brand-50 ring-brand-300' : sec > 0 ? 'bg-white/70 ring-slate-200' : 'bg-slate-50/60 text-slate-400 ring-slate-100')}>
+            <li key={s} className={cx('flex items-center justify-between gap-2 py-2 text-sm', sec > 0 || live ? 'text-slate-700' : 'text-slate-400')}>
               <span className="flex items-center gap-2">
-                <span className={cx('size-2 rounded-full', live ? (off ? 'bg-brand-300' : 'animate-pulse bg-brand-500') : sec > 0 ? 'bg-emerald-500' : 'bg-slate-300')} />
+                <span className={cx('size-1.5 rounded-full', live ? (off ? 'bg-brand-200' : 'bg-brand-500') : sec > 0 ? 'bg-slate-400' : 'bg-slate-200')} />
                 {STAGE_LABEL[s]}{s === 'retouche' && r.retouches > 0 && <span className="text-xs text-slate-500">({r.retouches}×)</span>}
               </span>
-              <span className={cx('font-mono tabular-nums', live ? 'font-bold text-brand-700' : 'font-semibold')}>{fmtChrono(sec)}</span>
+              <span className={cx('num', live ? 'font-semibold text-brand-700' : '')}>{fmtChrono(sec)}</span>
             </li>
           )
         })}
       </ul>
       {est !== null && (
-        <p className={cx('text-xs', r.seconds.production + r.seconds.retouche > est ? 'font-semibold text-rose-700' : 'text-slate-500')}>
+        <p className={cx('text-xs', r.seconds.production + r.seconds.retouche > est ? 'font-medium text-rose-700' : 'text-slate-500')}>
           Production + retouches : {fmtChrono(r.seconds.production + r.seconds.retouche)} pour {fmtChrono(est)} estimées.
         </p>
       )}
-      <p className="text-[11px] text-slate-500">Chaque chronomètre démarre et s’arrête tout seul au changement d’étape. Seules les heures ouvrées comptent ({fmtHM(w.startMin)}–{fmtHM(w.endMin)}{w.lunchStart != null && w.lunchEnd != null ? `, sans la pause ${fmtHM(w.lunchStart)}–${fmtHM(w.lunchEnd)}` : ''}, du lundi au vendredi, hors jours fériés).</p>
     </section>
   )
 }
@@ -294,12 +287,12 @@ function CardChrono({ t, events }: { t: Task; events: StatusEvent[] }) {
   const r = stageTimes(t, events, now, w)
   const off = !r.closed && !isWorkingNow(now, w)
   return (
-    <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-slate-50/80 px-2 py-1 text-[11px] text-slate-600 ring-1 ring-slate-200/70">
+    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-slate-500">
       <span className="inline-flex items-center gap-1">
         <Timer className={cx('size-3.5', r.current ? 'text-brand-600' : 'text-slate-400')} />
-        {r.current ? <>{STAGE_LABEL[r.current]} <b className="font-mono tabular-nums text-brand-700">{fmtChrono(r.seconds[r.current])}</b>{off && <span className="text-slate-400">(pause)</span>}</> : 'Chronomètre arrêté'}
+        {r.current ? <>{STAGE_LABEL[r.current]} <b className="num font-medium text-slate-800">{fmtChrono(r.seconds[r.current])}</b>{off && <span className="text-slate-400">(pause)</span>}</> : 'Chronomètre arrêté'}
       </span>
-      <span>Total <b className="font-mono tabular-nums">{fmtChrono(r.totalSeconds)}</b></span>
+      <span>Total <b className="num font-medium text-slate-800">{fmtChrono(r.totalSeconds)}</b></span>
     </div>
   )
 }
@@ -313,17 +306,17 @@ export function GlobalChronos({ tasks, events }: { tasks: Task[]; events: Record
   const off = !isWorkingNow(now, w)
   const g = sumStageTimes(tasks.map((t) => stageTimes(t, events[t.id] ?? [], now, w)))
   return (
-    <section className="glass mb-4 rounded-2xl p-3">
+    <section className="surface mb-4 rounded-xl p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Timer className="size-4 text-brand-600" />Chronomètre global
+        <h2 className="flex items-baseline gap-2 text-sm font-semibold text-slate-900">Temps cumulé
           <span className="text-xs font-normal text-slate-500">{tasks.length} tâche{tasks.length > 1 ? 's' : ''} · {g.running} chronomètre{g.running > 1 ? 's' : ''} {off ? 'en pause (hors heures ouvrées)' : 'en marche'}</span></h2>
-        <span className="font-mono text-xl font-bold tabular-nums text-brand-700">{fmtChrono(g.totalSeconds)}</span>
+        <span className="num text-xl font-semibold text-slate-900">{fmtChrono(g.totalSeconds)}</span>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 text-xs lg:grid-cols-6">
         {STAGE_ORDER.filter((s) => s !== 'pause' || g.seconds.pause > 0).map((s) => (
-          <div key={s} className="rounded-lg bg-white/70 px-2 py-1.5 ring-1 ring-slate-200">
+          <div key={s}>
             <div className="text-slate-500">{STAGE_LABEL[s]}</div>
-            <div className="font-mono font-semibold tabular-nums text-slate-800">{fmtChrono(g.seconds[s])}</div>
+            <div className="num mt-0.5 font-medium text-slate-800">{fmtChrono(g.seconds[s])}</div>
           </div>
         ))}
       </div>

@@ -49,7 +49,7 @@ export default function Providers() {
       <PageHeader title="Prestataires" subtitle="Sous-traitants et fournisseurs externes : coordonnées, tarifs, missions et dépenses"
         actions={canEdit && <Button kind="primary" onClick={() => setEdit('new')}><Plus className="size-4" /> Prestataire</Button>} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stat-grid lg:grid-cols-4">
         <Stat label="Prestataires actifs" value={all.filter((p) => p.active).length} hint={`${all.length} au total`} />
         <Stat label="Missions en cours" value={missions} hint="tâches ouvertes confiées" tone="sky" />
         {financeRead ? <>

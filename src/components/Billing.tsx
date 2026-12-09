@@ -255,18 +255,12 @@ export function TaskBillingSection({ task, refs }: { task: Task; refs: Refs | nu
     </div>}>
       {billing.loading ? <Loading /> : billing.error ? <ErrorBox error={billing.error} onRetry={billing.reload} /> : b && e && (
         <>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
-              <div className="text-xs text-emerald-800">Rapporté (facturé HT)</div>
-              <div className="text-lg font-semibold text-emerald-900">{formatXAF(e.invoiced)}</div>
-            </div>
-            <div className="rounded-xl bg-sky-50 p-3 ring-1 ring-sky-200">
-              <div className="text-xs text-sky-800">Devisé HT</div>
-              <div className="text-lg font-semibold text-sky-900">{formatXAF(e.quoted)}</div>
-            </div>
-          </div>
+          <dl className="grid grid-cols-2 gap-4">
+            <div><dt className="text-[13px] text-slate-500">Facturé HT</dt><dd className="num text-lg font-semibold text-slate-900">{formatXAF(e.invoiced)}</dd></div>
+            <div><dt className="text-[13px] text-slate-500">Devisé HT</dt><dd className="num text-lg font-semibold text-slate-900">{formatXAF(e.quoted)}</dd></div>
+          </dl>
           {mine.length === 0 ? <p className="text-sm text-slate-500">Aucun devis ni facture rattaché à cette tâche.</p> : (
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-line text-sm">
               {mine.map((l) => {
                 const inv = l.invoice_id ? b.invoices.find((x) => x.id === l.invoice_id) : null
                 const quo = l.quote_id ? b.quotes.find((x) => x.id === l.quote_id) : null

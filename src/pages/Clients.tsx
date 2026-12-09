@@ -78,7 +78,7 @@ function ClientsTab() {
           <Button kind="primary" onClick={() => setSheet('project')} disabled={r.clients.length === 0}><Plus className="size-4" /> Projet</Button>
         </div>} />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stat-grid lg:grid-cols-4">
         <Stat label="Clients actifs" value={`${k.clientsActifs} / ${k.clients}`} hint={`${k.projetsActifs} projet(s) en cours`} />
         <Stat label="Prestations" value={k.prestations} hint={`${k.acceptees} acceptée(s) · ${k.enDevis} en devis · ${k.annulees} annulée(s)`} tone="sky" />
         <Stat label="Taux d'acceptation" value={formatRatio(k.tauxAcceptation)} hint="acceptées / (acceptées + annulées)" tone="mint" />

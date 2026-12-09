@@ -1,37 +1,54 @@
 @import "tailwindcss";
 
+/* Production 360 — système visuel sobre : fond uni, surfaces blanches à filet fin, couleur réservée à l'action. */
 @theme {
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
-  --color-brand-50: #f0f0ff;
-  --color-brand-100: #e3e3fe;
-  --color-brand-200: #c9c8fd;
-  --color-brand-500: #5b5bf0;
-  --color-brand-600: #4b48d9;
-  --color-brand-700: #3d39b5;
-  --color-mint-400: #5fd4c4;
-  --color-mint-500: #2fbfab;
-  --color-sky2-400: #6b8cf0;
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --color-brand-50: #f1f1fd;
+  --color-brand-100: #e4e3fb;
+  --color-brand-200: #c8c6f5;
+  --color-brand-500: #4f4bd8;
+  --color-brand-600: #4340bf;
+  --color-brand-700: #36339a;
+  --color-mint-400: #5cc9b8;
+  --color-mint-500: #2a9d8c;
+  --color-sky2-400: #7290e6;
+  --color-canvas: #f4f5f7;
+  --color-line: #e3e6eb;
 }
 
 html, body, #root { min-height: 100%; }
 body {
-  @apply text-slate-800 antialiased;
-  background:
-    radial-gradient(1200px 600px at 80% -10%, #dfe6f7 0%, transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, #dde7f5 0%, transparent 60%),
-    #eef1f8;
-  background-attachment: fixed;
+  @apply bg-canvas text-[15px] text-slate-800 antialiased;
+  font-feature-settings: "tnum" 0;
   -webkit-tap-highlight-color: transparent;
 }
-.glass { @apply bg-white/70 backdrop-blur-xl border border-white/80 shadow-[0_8px_30px_-12px_rgba(60,70,120,0.18)]; }
+/* Chiffres alignés pour montants, durées et pourcentages */
+.num { font-variant-numeric: tabular-nums; }
+
+@layer components {
+/* Surface de base (l'ancien nom est conservé pour les écrans existants) */
+.glass, .surface { @apply border border-line bg-white; }
 .tap { @apply min-h-11 min-w-11; }
-.input { @apply w-full rounded-xl border border-slate-200 bg-white/90 px-3 py-2.5 text-[15px] outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100; }
-.label { @apply mb-1 block text-xs font-medium text-slate-500; }
+.input { @apply w-full rounded-lg border border-line bg-white px-3 py-2.5 text-[15px] outline-none transition-colors placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-3 focus:ring-brand-100; }
+.label { @apply mb-1 block text-[13px] font-medium text-slate-600; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+
+/* Grille d'indicateurs : un seul panneau, séparateurs fins plutôt qu'une carte par chiffre */
+.stat-grid {
+  @apply grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-white;
+}
+.stat-grid > * { box-shadow: 1px 0 0 var(--color-line), 0 1px 0 var(--color-line); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
 
 @media print {
   body { background: #fff !important; }
   .no-print { display: none !important; }
-  .glass { box-shadow: none !important; border-color: #ddd !important; background: #fff !important; }
+  .glass, .surface { box-shadow: none !important; border-color: #ddd !important; background: #fff !important; }
   main { padding: 0 !important; }
 }

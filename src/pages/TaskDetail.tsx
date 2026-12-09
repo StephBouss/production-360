@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
-import { ArrowLeft, CheckCircle2, Clock, Link2, Lock, Paperclip, Send, Trash2, Unlock } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, CheckCircle2, Clock, Link2, Lock, MoreHorizontal, Paperclip, Send, Trash2, Unlock } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
 import { useSession, nameOf } from '../lib/session'
 import { fetchRefs, fetchTasks, projectLabel, updateTask, isoToLocalInput, localInputToIso } from '../lib/api'
 import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, type DelayCause } from '../lib/metrics'
 import type { Task } from '../lib/types'
-import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, fmtDate, fmtMin } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate, fmtMin } from '../components/ui'
 import { QualifySection, StageChronos } from '../components/TaskBits'
 import { TaskBillingSection } from '../components/Billing'
 
@@ -49,55 +49,63 @@ export default function TaskDetail({ id }: { id: string }) {
   const sugg = suggestUrgency(t, now, settings?.urgency_threshold_hours)
   const totalTime = d.data.time.reduce((s: number, x: any) => s + x.minutes, 0)
   const chrono = stageTimes(t, d.data.events, now)
+  const due = t.due_revised ?? t.due_initial
 
   return (
     <div className="space-y-4">
       <a href="#/taches" className="no-print inline-flex min-h-10 items-center gap-1 text-sm text-slate-600"><ArrowLeft className="size-4" />Tâches</a>
       <Card>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <h1 className="text-xl font-semibold leading-tight text-slate-900 md:text-2xl">{t.title}</h1>
-          <StatusBadge s={t.status} />
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl font-semibold leading-tight text-slate-900 md:text-2xl">{t.title}</h1>
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+              <span>{projectLabel(refs.data, t.project_id) ?? (t.is_internal ? 'Travail interne' : 'Sans projet')}</span>
+              <span>{nameOf(profiles, t.assignee_id)}</span>
+              {due && <span>Échéance {fmtDate(due, true)}</span>}
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5"><QuadrantBadge q={quadrant(t, now, settings?.urgency_threshold_hours)} /><StatusBadge s={t.status} /></div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-1.5 text-sm">
-          <QuadrantBadge q={quadrant(t, now, settings?.urgency_threshold_hours)} />
-          {t.blocked && <Badge tone="rose"><Lock className="size-3" />Bloquée{t.waiting_on ? ` · attente : ${t.waiting_on}` : ''}</Badge>}
-          {t.internal_validated_at && <Badge tone="mint">Validée en interne le {fmtDate(t.internal_validated_at, true)}</Badge>}
-          {t.delivered_at && <Badge tone="mint">Livrée le {fmtDate(t.delivered_at, true)}</Badge>}
-        </div>
+        {(t.blocked || chrono.retouches > 0 || t.status === 'a_corriger') && (
+          <div className="mt-3 flex flex-wrap gap-1.5 text-sm">
+            {t.blocked && <Badge tone="rose"><Lock className="size-3" />Bloquée{t.waiting_on ? `, en attente de ${t.waiting_on}` : ''}</Badge>}
+            {(chrono.retouches > 0 || t.status === 'a_corriger') && <Badge tone="rose">{chrono.retouches} retouche{chrono.retouches > 1 ? 's' : ''}{t.status === 'a_corriger' ? ' (en cours)' : ''}</Badge>}
+          </div>
+        )}
 
-        {/* Étapes : reçue → travail terminé → vérification interne → (retouche) → transmise au client → (retouche) → clôturée */}
-        <ol className="mt-4 grid grid-cols-2 gap-2 text-xs md:grid-cols-5">
+        {/* Étapes : reçue → travail terminé → vérification interne → transmise au client → clôturée */}
+        <ol className="mt-5 grid grid-cols-5 gap-1.5" aria-label="Avancement">
           {([
             ['Reçue', t.received_at, true],
-            ['Travail terminé', t.work_done_at, !!t.work_done_at],
-            ['Vérification interne', t.internal_validated_at, !!t.internal_validated_at],
-            ['Transmise au client', chrono.sentToClientAt, !!chrono.sentToClientAt],
+            ['Terminée', t.work_done_at, !!t.work_done_at],
+            ['Vérifiée', t.internal_validated_at, !!t.internal_validated_at],
+            ['Client', chrono.sentToClientAt, !!chrono.sentToClientAt],
             ['Clôturée', t.delivered_at, t.status === 'livree'],
           ] as [string, string | null, boolean][]).map(([l, v, ok], i) => (
-            <li key={i} className={`rounded-xl border p-2 ${ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white/60 text-slate-500'}`}>
-              <div className="font-semibold">{i + 1}. {l}</div><div>{ok && v ? fmtDate(v, true) : 'En attente'}</div>
+            <li key={i} className="min-w-0">
+              <div className={cx('h-1 rounded-full', ok ? 'bg-brand-500' : 'bg-slate-200')} />
+              <div className={cx('mt-2 truncate text-xs font-medium', ok ? 'text-slate-800' : 'text-slate-400')}>{l}</div>
+              <div className="num truncate text-[11px] text-slate-500">{ok && v ? fmtDate(v) : '\u00a0'}</div>
             </li>
           ))}
         </ol>
-        {(chrono.retouches > 0 || t.status === 'a_corriger') && (
-          <p className="mt-2 text-xs font-semibold text-rose-700">Retouches : {chrono.retouches}{t.status === 'a_corriger' ? ' · retouche en cours' : ''}</p>
-        )}
 
         {err && <div className="mt-3"><ErrorBox error={err} /></div>}
-        <div className="no-print mt-4 flex flex-wrap gap-2">
+        <div className="no-print mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
           {canEdit && ['a_planifier', 'a_faire'].includes(t.status) && <Button kind="primary" onClick={() => act({ status: 'en_cours' })}>Démarrer la production</Button>}
           {canEdit && ['en_cours', 'a_corriger'].includes(t.status) && <Button kind="primary" onClick={() => act({ status: 'en_validation' })}><CheckCircle2 className="size-4" />{t.status === 'a_corriger' ? 'Retouche terminée' : 'Travail terminé'}</Button>}
-          {isManager && t.status === 'en_validation' && <Button kind="primary" onClick={() => act(t.internal_validated_at ? { status: 'en_attente_client' } : { internal_validated_at: new Date().toISOString(), status: 'en_attente_client' })}><Send className="size-4" />Vérification OK · transmettre au client</Button>}
-          {isManager && t.status === 'en_validation' && <Button kind="danger" onClick={() => { setReturnFrom('production'); setSheet('retour') }}>Retouche nécessaire</Button>}
-          {isManager && t.status === 'en_attente_client' && <Button kind="primary" onClick={() => t.internal_validated_at ? act({ status: 'livree' }) : setSheet('livrer')}>Validée par le client · clôturer</Button>}
-          {isManager && t.status === 'en_attente_client' && <Button kind="danger" onClick={() => { setReturnFrom('client'); setSheet('retour') }}>Retouche demandée par le client</Button>}
-          {isManager && !['livree', 'annulee', 'en_attente_client'].includes(t.status) && <Button kind="ghost" onClick={() => setSheet('livrer')}>Clôturer directement</Button>}
-          {canEdit && !['livree', 'annulee'].includes(t.status) && (t.blocked
-            ? <Button onClick={() => act({ blocked: false })}><Unlock className="size-4" />Débloquer</Button>
-            : <Button onClick={() => setSheet('bloquer')}><Lock className="size-4" />Signaler un blocage</Button>)}
-          {isManager && !['livree', 'annulee', 'suspendue'].includes(t.status) && <Button kind="ghost" onClick={() => act({ status: 'suspendue' })}>Suspendre</Button>}
-          {isManager && t.status === 'suspendue' && <Button kind="ghost" onClick={() => act({ status: 'a_faire' })}>Reprendre</Button>}
-          {isManager && !['livree', 'annulee'].includes(t.status) && <Button kind="ghost" onClick={() => confirm('Annuler cette tâche ? Elle restera consultable.') && act({ status: 'annulee' })}>Annuler la tâche</Button>}
+          {isManager && t.status === 'en_validation' && <Button kind="primary" onClick={() => act(t.internal_validated_at ? { status: 'en_attente_client' } : { internal_validated_at: new Date().toISOString(), status: 'en_attente_client' })}><Send className="size-4" />Transmettre au client</Button>}
+          {isManager && t.status === 'en_validation' && <Button onClick={() => { setReturnFrom('production'); setSheet('retour') }}>Demander une retouche</Button>}
+          {isManager && t.status === 'en_attente_client' && <Button kind="primary" onClick={() => t.internal_validated_at ? act({ status: 'livree' }) : setSheet('livrer')}>Validée par le client</Button>}
+          {isManager && t.status === 'en_attente_client' && <Button onClick={() => { setReturnFrom('client'); setSheet('retour') }}>Retouche client</Button>}
+          {isManager && t.status === 'suspendue' && <Button kind="primary" onClick={() => act({ status: 'a_faire' })}>Reprendre</Button>}
+          {canEdit && t.blocked && !['livree', 'annulee'].includes(t.status) && <Button onClick={() => act({ blocked: false })}><Unlock className="size-4" />Débloquer</Button>}
+          <MoreActions items={[
+            canEdit && !t.blocked && !['livree', 'annulee'].includes(t.status) && { label: 'Signaler un blocage', run: () => setSheet('bloquer') },
+            isManager && !['livree', 'annulee', 'en_attente_client'].includes(t.status) && { label: 'Clôturer directement', run: () => setSheet('livrer') },
+            isManager && !['livree', 'annulee', 'suspendue'].includes(t.status) && { label: 'Suspendre', run: () => act({ status: 'suspendue' }) },
+            isManager && !['livree', 'annulee'].includes(t.status) && { label: 'Annuler la tâche', danger: true, run: () => confirm('Annuler cette tâche ? Elle restera consultable.') && act({ status: 'annulee' }) },
+          ]} />
         </div>
       </Card>
 
@@ -105,10 +113,10 @@ export default function TaskDetail({ id }: { id: string }) {
         <div className="space-y-4">
           <QualifySection t={t} canEdit={canEdit} onApply={(p) => act(p)} />
           <DetailsForm t={t} canEdit={canEdit} refs={refs.data} onSave={act} contributors={d.data.contributors} reload={d.reload} />
-          <Section title="Échéances">
+          <Section title="Échéances" info="L’échéance initiale est conservée définitivement ; les révisions sont historisées avec leur motif.">
             <dl className="grid grid-cols-2 gap-3 text-sm">
-              <div><dt className="text-xs text-slate-500">Échéance initiale</dt><dd className="font-semibold">{fmtDate(t.due_initial, true)}</dd></div>
-              <div><dt className="text-xs text-slate-500">Échéance révisée</dt><dd className="font-semibold">{t.due_revised ? fmtDate(t.due_revised, true) : '—'}</dd></div>
+              <div><dt className="text-xs text-slate-500">Échéance initiale</dt><dd className="font-medium">{fmtDate(t.due_initial, true)}</dd></div>
+              <div><dt className="text-xs text-slate-500">Échéance révisée</dt><dd className="font-medium">{t.due_revised ? fmtDate(t.due_revised, true) : '—'}</dd></div>
               {t.due_change_reason && <div className="col-span-2"><dt className="text-xs text-slate-500">Motif de la modification</dt><dd>{t.due_change_reason}</dd></div>}
               <div className="col-span-2"><dt className="text-xs text-slate-500">Urgence</dt>
                 <dd>{t.urgency ? (t.urgency === 'urgent' ? 'Urgente' : 'Non urgente') : sugg ? `Suggérée : ${sugg === 'urgent' ? 'urgente' : 'non urgente'} (échéance ≤ ${settings?.urgency_threshold_hours} h)` : 'À qualifier'}</dd></div>
@@ -117,7 +125,6 @@ export default function TaskDetail({ id }: { id: string }) {
               {!t.due_initial && <InitialDue onSet={(v) => act({ due_initial: v })} />}
               {t.due_initial && <Button onClick={() => setSheet('reviser')}>Réviser l’échéance</Button>}
             </div>}
-            <p className="text-xs text-slate-500">L’échéance initiale est conservée définitivement ; les révisions sont historisées avec leur motif.</p>
           </Section>
           <Checklist taskId={t.id} items={d.data.checklist} canEdit={canEdit} reload={d.reload} />
           <Comments taskId={t.id} items={d.data.comments} reload={d.reload} />
@@ -129,10 +136,10 @@ export default function TaskDetail({ id }: { id: string }) {
           <Links taskId={t.id} items={d.data.links} canEdit={canEdit} reload={d.reload} />
           <Files taskId={t.id} items={d.data.files} canEdit={canEdit} reload={d.reload} />
           <Deps taskId={t.id} deps={d.data.deps} all={others.data ?? []} canEdit={canEdit} reload={d.reload} />
-          <Section title="Historique">
+          <Section title="Historique" collapsible defaultOpen={false} meta={d.data.events.length}>
             <ul className="max-h-80 space-y-2 overflow-y-auto text-sm">
               {d.data.events.map((e: any) => (
-                <li key={e.id} className="border-l-2 border-brand-200 pl-3">
+                <li key={e.id} className="border-l-2 border-line pl-3">
                   <div className="text-xs text-slate-500">{fmtDate(e.at, true)} · {nameOf(profiles, e.actor_id)}</div>
                   <div>{eventLabel(e, profiles)}</div>
                 </li>
@@ -154,6 +161,34 @@ export default function TaskDetail({ id }: { id: string }) {
       <Sheet open={sheet === 'reviser'} onClose={() => setSheet(null)} title="Réviser l’échéance">
         <ReviseForm t={t} onSubmit={(due, reason, cause) => act({ due_revised: due, due_change_reason: reason, delay_cause: cause })} />
       </Sheet>
+    </div>
+  )
+}
+
+/** Menu « Plus d’actions » : les actions rares restent accessibles sans encombrer l’en-tête. */
+function MoreActions({ items }: { items: (false | { label: string; run: () => unknown; danger?: boolean })[] }) {
+  const list = items.filter(Boolean) as { label: string; run: () => unknown; danger?: boolean }[]
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc) }
+  }, [open])
+  if (!list.length) return null
+  return (
+    <div ref={ref} className="relative">
+      <Button type="button" kind="ghost" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><MoreHorizontal className="size-4" />Plus d’actions</Button>
+      {open && (
+        <div role="menu" className="absolute left-0 z-30 mt-1 min-w-52 rounded-lg border border-line bg-white py-1 shadow-lg">
+          {list.map((x) => (
+            <button key={x.label} role="menuitem" type="button" onClick={() => { setOpen(false); x.run() }}
+              className={cx('flex min-h-10 w-full items-center px-3 text-left text-sm hover:bg-slate-50', x.danger ? 'text-rose-700' : 'text-slate-700')}>{x.label}</button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -191,7 +226,7 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
     } catch (e: any) { alert(e.message) }
   }
   return (
-    <Section title="Fiche">
+    <Section title="Fiche" collapsible defaultOpen={false}>
       <fieldset disabled={dis} className="grid gap-3 md:grid-cols-2">
         <Field label="Titre"><input className="input" value={f.title ?? ''} onChange={set('title')} /></Field>
         <Field label="Projet">
@@ -254,7 +289,7 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
           {profiles.filter((p: any) => p.active && p.id !== t.assignee_id && p.role !== 'finance').map((p: any) => {
             const on = contributors.some((c: any) => c.profile_id === p.id)
             return <button key={p.id} disabled={!isManager} onClick={() => toggleContrib(p.id, !on)} aria-pressed={on}
-              className={`min-h-9 rounded-full border px-3 text-sm ${on ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600'}`}>{p.full_name}</button>
+              className={`min-h-9 rounded-full border px-3 text-sm ${on ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line bg-white text-slate-600'}`}>{p.full_name}</button>
           })}
         </div>
       </div>
@@ -326,7 +361,7 @@ function Checklist({ taskId, items, canEdit, reload }: any) {
   const run = async (p: PromiseLike<any>) => { try { await q(p as any); reload() } catch (e: any) { alert(e.message) } }
   const done = items.filter((i: any) => i.done).length
   return (
-    <Section title="Checklist" action={<span className="text-xs text-slate-500">{done}/{items.length}</span>}>
+    <Section title="Checklist" meta={items.length ? `${done}/${items.length}` : undefined}>
       <ul className="space-y-1">
         {items.map((i: any) => (
           <li key={i.id} className="flex min-h-11 items-center gap-3">
@@ -351,7 +386,7 @@ function Comments({ taskId, items, reload }: any) {
       {items.length === 0 && <p className="text-sm text-slate-500">Aucun commentaire.</p>}
       <ul className="space-y-3">
         {items.map((c: any) => (
-          <li key={c.id} className="rounded-xl bg-white/70 p-3 text-sm">
+          <li key={c.id} className="rounded-lg bg-slate-50 p-3 text-sm">
             <div className="mb-1 text-xs text-slate-500">{nameOf(profiles, c.author_id)} · {fmtDate(c.created_at, true)}</div>
             <p className="whitespace-pre-wrap">{c.body}</p>
           </li>
@@ -371,7 +406,7 @@ function TimeBox({ taskId, items, total, estimate, reload }: any) {
   const { profiles, profile } = useSession()
   const [min, setMin] = useState('60'), [day, setDay] = useState(new Date().toISOString().slice(0, 10)), [note, setNote] = useState('')
   return (
-    <Section title="Temps de travail saisi (facultatif)" action={<span className="text-sm font-semibold">{fmtMin(total)} <span className="font-normal text-slate-500">/ prévu {fmtMin(estimate)}</span></span>}>
+    <Section title="Temps saisi" collapsible defaultOpen={items.length > 0} meta={`${fmtMin(total)} / ${fmtMin(estimate)} prévu`} info="Saisie facultative du temps passé, en complément du chronomètre automatique.">
       <form className="grid grid-cols-[1fr_1fr_auto] gap-2" onSubmit={async (e) => {
         e.preventDefault()
         try { await q(supabase.from('time_entries').insert({ task_id: taskId, profile_id: profile!.id, minutes: +min, spent_on: day, note: note || null })); setNote(''); reload() } catch (er: any) { alert(er.message) }
@@ -383,11 +418,11 @@ function TimeBox({ taskId, items, total, estimate, reload }: any) {
         <Button kind="primary"><Clock className="size-4" />Saisir</Button>
         <input className="input col-span-3" placeholder="Note (facultatif)" value={note} onChange={(e) => setNote(e.target.value)} />
       </form>
-      <ul className="divide-y divide-slate-200/70 text-sm">
+      <ul className="divide-y divide-line text-sm">
         {items.map((x: any) => (
           <li key={x.id} className="flex min-h-11 items-center justify-between gap-2">
             <span>{fmtDate(x.spent_on)} · {nameOf(profiles, x.profile_id)}{x.note ? ` — ${x.note}` : ''}</span>
-            <span className="flex items-center gap-2 font-semibold">{fmtMin(x.minutes)}
+            <span className="num flex items-center gap-2 font-medium">{fmtMin(x.minutes)}
               {x.profile_id === profile!.id && <button aria-label="Supprimer" className="tap flex items-center justify-center text-slate-400" onClick={async () => { await supabase.from('time_entries').delete().eq('id', x.id); reload() }}><Trash2 className="size-4" /></button>}
             </span>
           </li>
@@ -401,7 +436,7 @@ function Links({ taskId, items, canEdit, reload }: any) {
   const [label, setLabel] = useState(''), [url, setUrl] = useState('')
   const nextVersion = (l: string) => 1 + Math.max(0, ...items.filter((i: any) => i.label === l).map((i: any) => i.version))
   return (
-    <Section title="Livrables : liens et versions">
+    <Section title="Livrables" collapsible defaultOpen={items.length > 0} meta={items.length || undefined} info="Liens vers les fichiers livrés. Un même nom crée une nouvelle version, sans valeur financière supplémentaire.">
       {items.length === 0 && <p className="text-sm text-slate-500">Aucun lien.</p>}
       <ul className="space-y-1 text-sm">
         {items.map((i: any) => <li key={i.id} className="flex min-h-10 items-center gap-2"><Link2 className="size-4 text-slate-400" /><a className="truncate text-brand-600 underline" href={i.url} target="_blank" rel="noreferrer">{i.label}</a><Badge>v{i.version}</Badge><span className="ml-auto text-xs text-slate-500">{fmtDate(i.created_at)}</span></li>)}
@@ -413,7 +448,6 @@ function Links({ taskId, items, canEdit, reload }: any) {
         <input className="input" required placeholder="Nom (même nom = nouvelle version)" value={label} onChange={(e) => setLabel(e.target.value)} />
         <div className="flex gap-2"><input className="input" required type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} /><Button>Ajouter</Button></div>
       </form>}
-      <p className="text-xs text-slate-500">Une nouvelle version ne crée aucune valeur financière supplémentaire.</p>
     </Section>
   )
 }
@@ -436,10 +470,10 @@ function Files({ taskId, items, canEdit, reload }: any) {
     if (error) alert(error.message); else window.open(data.signedUrl, '_blank')
   }
   return (
-    <Section title="Pièces jointes">
+    <Section title="Pièces jointes" collapsible defaultOpen={items.length > 0} meta={items.length || undefined}>
       {items.length === 0 && <p className="text-sm text-slate-500">Aucun fichier.</p>}
       <ul className="space-y-1 text-sm">{items.map((f: any) => <li key={f.id}><button className="flex min-h-10 items-center gap-2 text-left text-brand-600 underline" onClick={() => open(f.storage_path)}><Paperclip className="size-4" />{f.name}</button></li>)}</ul>
-      {canEdit && <label className="tap inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 text-sm text-slate-600">
+      {canEdit && <label className="tap inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 text-sm text-slate-600 hover:bg-slate-50">
         <Paperclip className="size-4" />{busy ? 'Envoi…' : 'Ajouter un fichier'}<input type="file" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>}
     </Section>
@@ -450,7 +484,7 @@ function Deps({ taskId, deps, all, canEdit, reload }: any) {
   const [sel, setSel] = useState('')
   const title = (id: string) => all.find((t: any) => t.id === id)
   return (
-    <Section title="Dépendances">
+    <Section title="Dépendances" collapsible defaultOpen={deps.length > 0} meta={deps.length || undefined}>
       {deps.length === 0 && <p className="text-sm text-slate-500">Aucune dépendance.</p>}
       <ul className="space-y-1 text-sm">
         {deps.map((d: any) => { const t = title(d.depends_on_id); return <li key={d.depends_on_id} className="flex min-h-10 items-center gap-2"><a className="text-brand-600 underline" href={`#/taches/${d.depends_on_id}`}>{t?.title ?? 'Tâche non visible'}</a>{t && <StatusBadge s={t.status} />}</li> })}
