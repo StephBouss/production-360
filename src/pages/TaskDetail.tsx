@@ -7,6 +7,7 @@ import { fetchRefs, fetchTasks, projectLabel, updateTask, isoToLocalInput, local
 import { CAUSE_LABEL, STATUS_LABEL, quadrant, suggestUrgency, type DelayCause } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, fmtDate, fmtMin } from '../components/ui'
+import { QualifySection } from '../components/TaskBits'
 
 async function loadAll(id: string) {
   const [task, checklist, deps, comments, links, files, time, events, contributors] = await Promise.all([
@@ -90,6 +91,7 @@ export default function TaskDetail({ id }: { id: string }) {
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-4">
+          <QualifySection t={t} canEdit={canEdit} onApply={(p) => act(p)} />
           <DetailsForm t={t} canEdit={canEdit} refs={refs.data} onSave={act} contributors={d.data.contributors} reload={d.reload} />
           <Section title="Échéances">
             <dl className="grid grid-cols-2 gap-3 text-sm">

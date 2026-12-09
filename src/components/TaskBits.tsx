@@ -52,6 +52,55 @@ function YesNo({ label, value, onChange }: { label: string; value: Answer; onCha
   )
 }
 
+/** Les 6 questions Oui / Non qui classent urgence et importance. */
+export function QualifyQuestions({ answers, onChange }: { answers: QualifAnswers; onChange: (a: QualifAnswers) => void }) {
+  const answer = (k: keyof QualifAnswers) => (v: Answer) => onChange({ ...answers, [k]: v })
+  return (
+    <>
+      <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">Urgence</div>
+      {URGENCY_QUESTIONS.map((x) => <YesNo key={x.key} label={x.label} value={answers[x.key] ?? null} onChange={answer(x.key)} />)}
+      <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Importance</div>
+      {IMPORTANCE_QUESTIONS.map((x) => <YesNo key={x.key} label={x.label} value={answers[x.key] ?? null} onChange={answer(x.key)} />)}
+    </>
+  )
+}
+
+/** Fiche de tâche : requalifier la tâche en répondant aux questions, puis appliquer. */
+export function QualifySection({ t, canEdit, onApply }: { t: Task; canEdit: boolean; onApply: (p: Pick<Task, 'urgency' | 'importance'>) => Promise<void> }) {
+  const { settings } = useSession()
+  const th = settings?.urgency_threshold_hours ?? 48
+  const [answers, setAnswers] = useState<QualifAnswers>({})
+  const [busy, setBusy] = useState(false)
+  const now = new Date()
+  const answered = Object.values(answers).some((v) => v !== null && v !== undefined)
+  const next = classifyFromAnswers(answers, !!(t.due_revised ?? t.due_initial))
+  const current = quadrant(t, now, th)
+  const preview = quadrant({ ...t, ...next }, now, th)
+  return (
+    <section className="glass space-y-2 rounded-2xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[17px] font-semibold text-slate-900">Classement de la tâche</h2>
+        <span className="flex items-center gap-1.5 text-sm text-slate-600">Actuel : <QuadrantBadge q={current} /></span>
+      </div>
+      {!canEdit ? <p className="text-sm text-slate-500">Seuls la personne affectée, le créateur ou un responsable peuvent requalifier la tâche.</p> : <>
+        <p className="text-sm text-slate-600">Répondez aux questions pour recalculer l’urgence et l’importance.</p>
+        <div className="rounded-xl bg-white/60 p-3 ring-1 ring-slate-200"><QualifyQuestions answers={answers} onChange={setAnswers} /></div>
+        {answered && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+            <span className="flex items-center gap-2 text-sm text-slate-600">Nouveau classement : <QuadrantBadge q={preview} /></span>
+            <span className="flex gap-2">
+              <Button type="button" kind="ghost" onClick={() => setAnswers({})}>Effacer</Button>
+              <Button type="button" kind="primary" disabled={busy} onClick={async () => {
+                setBusy(true); try { await onApply(next); setAnswers({}) } finally { setBusy(false) }
+              }}>{busy ? 'Enregistrement…' : 'Appliquer ce classement'}</Button>
+            </span>
+          </div>
+        )}
+      </>}
+    </section>
+  )
+}
+
 /** Création rapide : titre, projet, personne, échéance, puis questions qui classent la tâche (Eisenhower). */
 export function QuickCreate({ open, onClose, refs, onCreated }: { open: boolean; onClose: () => void; refs: Refs | null; onCreated: (t: Task) => void }) {
   const { profiles, profile, isManager, settings } = useSession()
@@ -61,7 +110,6 @@ export function QuickCreate({ open, onClose, refs, onCreated }: { open: boolean;
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ task: Task; prios: ReturnType<typeof topPriorities> } | null>(null)
   const set = (k: keyof typeof f) => (e: any) => setF({ ...f, [k]: e.target.value })
-  const answer = (k: keyof QualifAnswers) => (v: Answer) => setAnswers({ ...answers, [k]: v })
 
   // Classement automatique ; un choix manuel (« Ajuster ») reste prioritaire.
   const auto = classifyFromAnswers(answers, !!f.due)
@@ -145,10 +193,7 @@ export function QuickCreate({ open, onClose, refs, onCreated }: { open: boolean;
           <Field label="Échéance"><input className="input" type="datetime-local" value={f.due} onChange={set('due')} /></Field>
         </div>
         <div className="rounded-xl bg-white/60 p-3 ring-1 ring-slate-200">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">Urgence</div>
-          {URGENCY_QUESTIONS.map((x) => <YesNo key={x.key} label={x.label} value={answers[x.key] ?? null} onChange={answer(x.key)} />)}
-          <div className="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-400">Importance</div>
-          {IMPORTANCE_QUESTIONS.map((x) => <YesNo key={x.key} label={x.label} value={answers[x.key] ?? null} onChange={answer(x.key)} />)}
+          <QualifyQuestions answers={answers} onChange={setAnswers} />
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm">
             <span className="text-slate-600">Classement :</span><QuadrantBadge q={preview} />
             {!auto.urgency && sugg && !f.urgency && <span className="text-xs text-slate-500">urgence selon l’échéance (seuil {th} h)</span>}

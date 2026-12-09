@@ -8,8 +8,8 @@ import { Badge, Empty, ErrorBox, Loading, PageHeader, Segmented, StatusBadge, cx
 
 const ORDER: Quadrant[] = ['Q1', 'Q2', 'Q3', 'Q4']
 const TONE: Record<Quadrant, string> = {
-  Q1: 'border-rose-200 bg-rose-50/60', Q2: 'border-brand-200 bg-brand-50/60', Q3: 'border-amber-200 bg-amber-50/60',
-  Q4: 'border-slate-200 bg-slate-100/60', A_QUALIFIER: 'border-dashed border-slate-300 bg-white/50',
+  Q1: 'border-rose-200 bg-rose-50/60', Q2: 'border-emerald-200 bg-emerald-50/60', Q3: 'border-yellow-300 bg-yellow-50/70',
+  Q4: 'border-slate-200 bg-slate-100/60', A_QUALIFIER: 'border-dashed border-brand-300 bg-brand-50/50',
 }
 
 export default function Priorities() {

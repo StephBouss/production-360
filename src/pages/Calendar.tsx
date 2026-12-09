@@ -11,10 +11,10 @@ import { QuickCreate, TaskCard } from '../components/TaskBits'
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
-const DOT: Record<Quadrant, string> = { Q1: 'bg-rose-500', Q2: 'bg-brand-500', Q3: 'bg-amber-500', Q4: 'bg-slate-400', A_QUALIFIER: 'bg-slate-300' }
+const DOT: Record<Quadrant, string> = { Q1: 'bg-rose-500', Q2: 'bg-emerald-500', Q3: 'bg-yellow-400', Q4: 'bg-slate-400', A_QUALIFIER: 'bg-brand-500' }
 const CHIP: Record<Quadrant, string> = {
-  Q1: 'bg-rose-50 text-rose-800 ring-rose-200', Q2: 'bg-brand-50 text-brand-800 ring-brand-200', Q3: 'bg-amber-50 text-amber-800 ring-amber-200',
-  Q4: 'bg-slate-100 text-slate-700 ring-slate-200', A_QUALIFIER: 'bg-white text-slate-600 ring-slate-300',
+  Q1: 'bg-rose-50 text-rose-800 ring-rose-200', Q2: 'bg-emerald-50 text-emerald-800 ring-emerald-200', Q3: 'bg-yellow-50 text-yellow-900 ring-yellow-300',
+  Q4: 'bg-slate-100 text-slate-700 ring-slate-200', A_QUALIFIER: 'bg-brand-50 text-brand-800 ring-brand-200',
 }
 const pad = (n: number) => String(n).padStart(2, '0')
 const dueKey = (t: Task) => { const d = t.due_revised ?? t.due_initial; return d ? localDateKey(new Date(d)) : null }
@@ -88,11 +88,11 @@ export default function Calendar() {
                 <button key={c.key} onClick={() => setSelected(c.key)} aria-pressed={selected === c.key}
                   title={hol?.map((h) => h.name).join(' · ')}
                   className={cx('flex min-h-16 flex-col rounded-xl p-1 text-left ring-1 transition md:min-h-24 md:p-1.5',
-                    hol ? 'bg-emerald-50/80 ring-emerald-200' : c.weekend ? 'bg-slate-100/70 ring-slate-200/60' : 'bg-white/70 ring-slate-200/70',
+                    hol ? 'bg-violet-50/80 ring-violet-200' : c.weekend ? 'bg-slate-100/70 ring-slate-200/60' : 'bg-white/70 ring-slate-200/70',
                     !c.inMonth && 'opacity-40', selected === c.key && '!ring-2 !ring-brand-500')}>
                   <span className={cx('flex size-6 items-center justify-center rounded-full text-xs font-semibold',
-                    c.key === today ? 'bg-brand-500 text-white' : hol ? 'text-emerald-800' : 'text-slate-700')}>{c.day}</span>
-                  {hol && <span className="hidden truncate text-[10px] font-semibold leading-tight text-emerald-700 md:block">{hol[0].name}</span>}
+                    c.key === today ? 'bg-brand-500 text-white' : hol ? 'text-violet-800' : 'text-slate-700')}>{c.day}</span>
+                  {hol && <span className="hidden truncate text-[10px] font-semibold leading-tight text-violet-700 md:block">{hol[0].name}</span>}
                   {/* Ordinateur : titres ; mobile : pastilles de couleur */}
                   <span className="mt-0.5 hidden w-full space-y-0.5 md:block">
                     {list.slice(0, 3).map((t) => <span key={t.id} className={cx('block truncate rounded px-1 text-[10px] font-medium ring-1', CHIP[quadrant(t, now, th)])}>{t.title}</span>)}
@@ -100,7 +100,7 @@ export default function Calendar() {
                   </span>
                   <span className="mt-auto flex flex-wrap gap-0.5 md:hidden">
                     {list.slice(0, 4).map((t) => <span key={t.id} className={cx('size-1.5 rounded-full', DOT[quadrant(t, now, th)])} />)}
-                    {hol && <span className="size-1.5 rounded-full bg-emerald-500" />}
+                    {hol && <span className="size-1.5 rounded-full bg-violet-500" />}
                   </span>
                   {late && <span className="sr-only">Tâches en retard</span>}
                 </button>
@@ -109,17 +109,18 @@ export default function Calendar() {
           </div>
           <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-rose-500" />Q1 urgent et important</span>
-            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-brand-500" />Q2 important</span>
-            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-amber-500" />Q3 urgent</span>
+            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-500" />Q2 important</span>
+            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-yellow-400" />Q3 urgent</span>
             <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-slate-400" />Q4</span>
-            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-emerald-500" />Jour férié</span>
+            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-brand-500" />À qualifier</span>
+            <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-violet-500" />Jour férié</span>
           </div>
         </section>
 
         <div className="space-y-4">
           <Section title={fmtDate(`${selected}T12:00:00+01:00`)}>
             {dayHolidays.map((h) => (
-              <p key={h.name} className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+              <p key={h.name} className="rounded-xl bg-violet-50 px-3 py-2 text-sm font-medium text-violet-800">
                 Jour férié : {h.name}{h.indicative && ' (date indicative, à confirmer)'}
                 {dayTasks.length > 0 && <span className="block text-xs font-normal">{dayTasks.length} tâche(s) tombent un jour férié : pensez à avancer ou décaler l’échéance.</span>}
               </p>

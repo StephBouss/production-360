@@ -103,10 +103,10 @@ export function formatRatio(r: Ratio | { taux: number | null } | null | undefine
 export type Quadrant = 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'A_QUALIFIER'
 export const QUADRANTS: Record<Quadrant, { title: string; action: string; tone: string }> = {
   Q1: { title: 'Urgent et important', action: 'Traiter en priorité', tone: 'rose' },
-  Q2: { title: 'Important, non urgent', action: 'Planifier', tone: 'indigo' },
-  Q3: { title: 'Urgent, peu important', action: 'Déléguer ou négocier', tone: 'amber' },
+  Q2: { title: 'Important, non urgent', action: 'Planifier', tone: 'mint' },
+  Q3: { title: 'Urgent, peu important', action: 'Déléguer ou négocier', tone: 'yellow' },
   Q4: { title: 'Ni urgent ni important', action: 'Réexaminer ou reporter', tone: 'slate' },
-  A_QUALIFIER: { title: 'À qualifier', action: 'Compléter urgence et importance', tone: 'zinc' },
+  A_QUALIFIER: { title: 'À qualifier', action: 'Compléter urgence et importance', tone: 'indigo' },
 }
 
 export function effectiveDue(t: Pick<TaskLike, 'due_initial' | 'due_revised'>): Date | null {
