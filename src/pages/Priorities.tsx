@@ -37,8 +37,8 @@ export default function Priorities() {
   if (tasks.error) return <ErrorBox error={tasks.error} onRetry={tasks.reload} />
   if (!tasks.data) return <Loading />
 
-  const Column = ({ q }: { q: Quadrant }) => (
-    <div className={cx('rounded-2xl border p-3', TONE[q])}>
+  const Column = ({ q, wide }: { q: Quadrant; wide?: boolean }) => (
+    <div className={cx('h-full rounded-2xl border p-3', TONE[q])}>
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <div>
           <h2 className="font-semibold text-slate-900">{q !== 'A_QUALIFIER' && `${q} · `}{QUADRANTS[q].title}</h2>
@@ -46,8 +46,8 @@ export default function Priorities() {
         </div>
         <span className="text-sm font-semibold text-slate-600">{groups[q].length}</span>
       </div>
-      <div className="space-y-2">
-        {groups[q].length === 0 && <p className="py-4 text-center text-sm text-slate-500">Aucune tâche</p>}
+      <div className={cx(wide ? 'grid gap-2 md:grid-cols-2 xl:grid-cols-3' : 'space-y-2')}>
+        {groups[q].length === 0 && <p className="col-span-full py-4 text-center text-sm text-slate-500">{q === 'A_QUALIFIER' ? 'Toutes les tâches sont classées.' : 'Aucune tâche'}</p>}
         {groups[q].map((t) => <MatrixCard key={t.id} t={t} th={th} onQualify={qualify} />)}
       </div>
     </div>
@@ -72,12 +72,17 @@ export default function Priorities() {
       </div>
 
       {/* Ordinateur : matrice 2 × 2 */}
-      <div className="hidden gap-4 md:grid md:grid-cols-[1fr_1fr_300px]">
-        <div className="col-span-2 grid grid-cols-2 gap-4">
-          <div className="col-span-2 grid grid-cols-2 text-center text-xs font-semibold uppercase tracking-wider text-slate-400"><span>Urgent</span><span>Non urgent</span></div>
-          {ORDER.map((q) => <Column key={q} q={q} />)}
+      <div className="hidden space-y-4 md:block">
+        <div className="grid grid-cols-[auto_1fr_1fr] gap-x-4 gap-y-3">
+          <span />
+          <span className="text-center text-xs font-semibold uppercase tracking-wider text-slate-400">Urgent</span>
+          <span className="text-center text-xs font-semibold uppercase tracking-wider text-slate-400">Non urgent</span>
+          <span className="flex items-center justify-center text-xs font-semibold uppercase tracking-wider text-slate-400 [writing-mode:vertical-rl] rotate-180">Important</span>
+          <Column q="Q1" /><Column q="Q2" />
+          <span className="flex items-center justify-center text-xs font-semibold uppercase tracking-wider text-slate-400 [writing-mode:vertical-rl] rotate-180">Peu important</span>
+          <Column q="Q3" /><Column q="Q4" />
         </div>
-        <div className="row-span-2"><Column q="A_QUALIFIER" /></div>
+        <div className="pl-8"><Column q="A_QUALIFIER" wide /></div>
       </div>
       {Object.values(groups).every((g) => g.length === 0) && <div className="mt-4"><Empty title="Aucune tâche active" hint="Les tâches livrées, suspendues ou annulées n’apparaissent pas ici." /></div>}
     </div>
