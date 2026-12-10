@@ -11,6 +11,7 @@ import { Badge, Button, Card, DeleteButton, Empty, ErrorBox, Field, Loading, Pag
 import { GlobalChronos, QuickCreate, TaskCard, taskMatches } from '../components/TaskBits'
 import { DescriptionField, DictateInput } from '../components/Dictation'
 import { DocForm, DocPdf, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
+import { ClientSelect } from '../components/ClientSelect'
 
 const KIND_LABEL = { projet: 'Projet', campagne: 'Campagne' } as const
 
@@ -312,9 +313,7 @@ function ProjectEditForm({ refs, kind: initialKind, project, parentId, onDone }:
     <div className="space-y-3">
       <Segmented value={f.kind} onChange={(k) => setF({ ...f, kind: k, parent_id: k === 'campagne' ? '' : f.parent_id })}
         options={[{ value: 'projet', label: 'Projet' }, { value: 'campagne', label: 'Campagne' }]} />
-      <Field label="Client *"><select className="input" required value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value, parent_id: '' })}>
-        <option value="" disabled>Choisir le client</option>
-        {refs.clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}</select></Field>
+      <Field label="Client *"><ClientSelect clients={refs.clients} required value={f.client_id} onChange={(id) => setF({ ...f, client_id: id, parent_id: '' })} /></Field>
       {f.kind === 'projet' && (
         <Field label="Campagne (facultatif)"><select className="input" value={f.parent_id} onChange={set('parent_id')}>
           <option value="">— Aucune —</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>

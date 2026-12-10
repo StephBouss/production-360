@@ -11,6 +11,7 @@ import { DescriptionField, DictateInput } from './Dictation'
 import { fetchTasks, projectLabel, taskOrigin, localInputToIso, type Refs } from '../lib/api'
 import type { Task } from '../lib/types'
 import { Badge, Button, ErrorBox, Field, Info, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate } from './ui'
+import { ClientSelect } from './ClientSelect'
 
 export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | null; compact?: boolean; events?: StatusEvent[] }) {
   const { profiles, settings } = useSession()
@@ -182,10 +183,7 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
       <form onSubmit={submit} className="space-y-3">
         <DictateInput label="Titre *" autoFocus required value={f.title} onChange={(v) => setF({ ...f, title: v })} placeholder="Ex. Déclinaisons affiche 4x3" />
         <Field label="Client *" hint={fromProject ? `Tâche rattachée à : ${projectLabel(refs, fromProject.id)}` : undefined}>
-          <select className="input" required value={fromProject?.client_id ?? f.client_id} onChange={set('client_id')} disabled={!!fromProject}>
-            <option value="" disabled>Choisir le client</option>
-            {refs?.clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}
-          </select>
+          <ClientSelect clients={refs?.clients ?? []} required value={fromProject?.client_id ?? f.client_id} onChange={(id) => setF({ ...f, client_id: id })} disabled={!!fromProject} />
         </Field>
         <DescriptionField value={f.brief} onChange={(v) => setF({ ...f, brief: v })} placeholder="Ce qu’il faut produire, pour qui, les contraintes…" />
         <div className="grid grid-cols-2 gap-3">

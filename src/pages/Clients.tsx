@@ -10,6 +10,7 @@ import { DescriptionField, DictateInput } from '../components/Dictation'
 import { formatXAF, formatRatio, splitContribution, checkDeliverableAllocation, clientKpis, type ClientKpiInput } from '../lib/metrics'
 import type { Deliverable, ServiceLine } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from '../components/ui'
+import { ClientSelect } from '../components/ClientSelect'
 
 /** Saisie d'un montant FCFA : entier uniquement (espaces tolérés). */
 export function parseXaf(s: string): number | null {
@@ -262,9 +263,7 @@ function ProjectForm({ r, onDone }: { r: Refs; onDone: (id: string) => void }) {
   const s = useSubmit((x) => onDone(x?.id))
   return (
     <div className="space-y-3">
-      <Field label="Client *"><select className="input" required value={client} onChange={(e) => setClient(e.target.value)}>
-        <option value="" disabled>Choisir le client</option>
-        {r.clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}</select></Field>
+      <Field label="Client *"><ClientSelect clients={r.clients} required value={client} onChange={setClient} /></Field>
       <DictateInput label="Nom du projet *" value={name} onChange={setName} />
       <Field label="Référence (devis, bon de commande…)"><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
       <DescriptionField value={desc} onChange={setDesc} placeholder="Ce qu’il faut livrer, pour qui, les contraintes…" />

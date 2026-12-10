@@ -10,6 +10,7 @@ import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, 
 import { QualifySection, StageChronos } from '../components/TaskBits'
 import { DescriptionField, DictateInput, DictateTextarea } from '../components/Dictation'
 import { TaskBillingSection } from '../components/Billing'
+import { ClientSelect } from '../components/ClientSelect'
 
 async function loadAll(id: string) {
   const [task, checklist, deps, comments, links, files, time, events, contributors] = await Promise.all([
@@ -289,13 +290,11 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
       <fieldset disabled={dis} className="grid gap-3 md:grid-cols-2">
         <DictateInput label="Titre" value={f.title ?? ''} onChange={(v) => setF({ ...f, title: v })} />
         <Field label="Client">
-          <select className="input" value={f.client_id ?? ''} onChange={(e) => {
-            const client_id = e.target.value || null
+          <ClientSelect clients={refs?.clients ?? []} allowNone value={f.client_id ?? ''} onChange={(id) => {
+            const client_id = id || null
             const keep = refs?.projects.find((p: any) => p.id === f.project_id)?.client_id === client_id
             setF({ ...f, client_id, ...(keep ? {} : { project_id: null, service_line_id: null, deliverable_id: null }) })
-          }}>
-            <option value="">— Aucun —</option>{refs?.clients.map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}
-          </select>
+          }} />
         </Field>
         <Field label="Projet ou campagne (facultatif)" hint="Utile pour rattacher la tâche à une prestation facturée.">
           <select className="input" value={f.project_id ?? ''} onChange={(e) => setF({ ...f, project_id: e.target.value || null, service_line_id: null, deliverable_id: null })}>
