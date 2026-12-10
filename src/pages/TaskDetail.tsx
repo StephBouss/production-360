@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BellRing, CheckCircle2, Clock, Link2, Lock, MoreHorizontal, Paperclip, PauseCircle, Send, Trash2, Unlock } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, BellRing, CheckCircle2, Clock, Link2, Lock, Pencil, Truck, MoreHorizontal, Paperclip, PauseCircle, Send, Trash2, Unlock } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
 import { useSession, nameOf } from '../lib/session'
 import { fetchRefs, fetchTasks, projectLabel, taskOrigin, updateTask, isoToLocalInput, localInputToIso } from '../lib/api'
-import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, deadline, isWaiting, pausedSeconds, fmtRemaining, localDateKey, type DelayCause } from '../lib/metrics'
+import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, deadline, isWaiting, pausedSeconds, fmtRemaining, localDateKey, type DelayCause } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate, fmtMin } from '../components/ui'
-import { QualifySection, StageChronos } from '../components/TaskBits'
+import { StageChronos } from '../components/TaskBits'
 import { DescriptionField, DictateInput, DictateTextarea } from '../components/Dictation'
 import { TaskBillingSection } from '../components/Billing'
 import { ClientSelect } from '../components/ClientSelect'
@@ -61,7 +61,6 @@ export default function TaskDetail({ id }: { id: string }) {
     } catch (e: any) { setErr(e.message) }
   }
   const now = new Date()
-  const sugg = suggestUrgency(t, now, settings?.urgency_threshold_hours)
   const totalTime = d.data.time.reduce((s: number, x: any) => s + x.minutes, 0)
   const chrono = stageTimes(t, d.data.events, now)
   const waiting = isWaiting(t.status)
@@ -93,13 +92,14 @@ export default function TaskDetail({ id }: { id: string }) {
 
         {waiting && <WaitingPanel t={t} now={now} canEdit={canEdit} onSave={(v) => act({ return_expected_on: v } as Partial<Task>)} />}
 
-        {/* Étapes : reçue → travail terminé → vérification interne → transmise au client → clôturée */}
-        <ol className="mt-5 grid grid-cols-5 gap-1.5" aria-label="Avancement">
+        {/* Étapes : reçue → travail terminé → vérification interne → transmise au client → (fournisseur) → clôturée */}
+        <ol className={cx('mt-5 grid gap-1.5', t.needs_supplier ? 'grid-cols-6' : 'grid-cols-5')} aria-label="Avancement">
           {([
             ['Reçue', t.received_at, true],
             ['Terminée', t.work_done_at, !!t.work_done_at],
             ['Vérifiée', t.internal_validated_at, !!t.internal_validated_at],
             ['Client', chrono.sentToClientAt, !!chrono.sentToClientAt],
+            ...(t.needs_supplier ? [['Fournisseur', t.supplier_sent_at, !!t.supplier_sent_at]] : []),
             ['Clôturée', t.delivered_at, t.status === 'livree'],
           ] as [string, string | null, boolean][]).map(([l, v, ok], i) => (
             <li key={i} className="min-w-0">
@@ -116,13 +116,15 @@ export default function TaskDetail({ id }: { id: string }) {
           {canEdit && ['en_cours', 'a_corriger'].includes(t.status) && <Button kind="primary" onClick={() => act({ status: 'en_validation' })}><CheckCircle2 className="size-4" />{t.status === 'a_corriger' ? 'Retouche terminée' : 'Travail terminé'}</Button>}
           {isManager && t.status === 'en_validation' && <Button kind="primary" onClick={() => act(t.internal_validated_at ? { status: 'en_attente_client' } : { internal_validated_at: new Date().toISOString(), status: 'en_attente_client' })}><Send className="size-4" />Transmettre au client</Button>}
           {isManager && t.status === 'en_validation' && <Button onClick={() => { setReturnFrom('production'); setSheet('retour') }}>Demander une retouche</Button>}
-          {isManager && t.status === 'en_attente_client' && <Button kind="primary" onClick={() => t.internal_validated_at ? act({ status: 'livree' }) : setSheet('livrer')}>Validée par le client</Button>}
+          {isManager && t.status === 'en_attente_client' && <Button kind="primary" onClick={t.needs_supplier ? () => act({ status: 'chez_fournisseur' }) : () => t.internal_validated_at ? act({ status: 'livree' }) : setSheet('livrer')}>Validée par le client</Button>}
+          {canEdit && t.status === 'chez_fournisseur' && !t.supplier_sent_at && <Button kind="primary" onClick={() => act({ supplier_sent_at: new Date().toISOString() })}><Truck className="size-4" />Fichiers transmis au fournisseur</Button>}
+          {isManager && t.status === 'chez_fournisseur' && <Button kind={t.supplier_sent_at ? 'primary' : 'soft'} onClick={() => t.internal_validated_at ? act({ status: 'livree' }) : setSheet('livrer')}>Clôturer</Button>}
           {isManager && t.status === 'en_attente_client' && <Button onClick={() => { setReturnFrom('client'); setSheet('retour') }}>Retouche client</Button>}
           {isManager && t.status === 'suspendue' && <Button kind="primary" onClick={() => act({ status: 'a_faire' })}>Reprendre</Button>}
           {canEdit && t.blocked && !['livree', 'annulee'].includes(t.status) && <Button onClick={() => act({ blocked: false })}><Unlock className="size-4" />Débloquer</Button>}
           <MoreActions items={[
             canEdit && !t.blocked && !['livree', 'annulee'].includes(t.status) && { label: 'Signaler un blocage', run: () => setSheet('bloquer') },
-            isManager && !['livree', 'annulee', 'en_attente_client'].includes(t.status) && { label: 'Clôturer directement', run: () => setSheet('livrer') },
+            isManager && !['livree', 'annulee', 'en_attente_client', 'chez_fournisseur'].includes(t.status) && { label: 'Clôturer directement', run: () => setSheet('livrer') },
             isManager && !['livree', 'annulee', 'suspendue'].includes(t.status) && { label: 'Suspendre', run: () => act({ status: 'suspendue' }) },
             isManager && !['livree', 'annulee'].includes(t.status) && { label: 'Annuler la tâche', danger: true, run: () => confirm('Annuler cette tâche ? Elle restera consultable.') && act({ status: 'annulee' }) },
             isAdmin && { label: 'Supprimer la tâche', danger: true, run: removeTask },
@@ -132,19 +134,16 @@ export default function TaskDetail({ id }: { id: string }) {
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-4">
-          <QualifySection t={t} canEdit={canEdit} onApply={(p) => act(p)} />
           <DetailsForm t={t} canEdit={canEdit} refs={refs.data} onSave={act} contributors={d.data.contributors} reload={d.reload} />
           <Section title="Échéances" info="L’échéance initiale est conservée définitivement ; les révisions sont historisées avec leur motif.">
             <dl className="grid grid-cols-2 gap-3 text-sm">
-              <div><dt className="text-xs text-slate-500">Échéance initiale</dt><dd className="font-medium">{fmtDate(t.due_initial, true)}</dd></div>
+              <div><dt className="text-xs text-slate-400">Échéance initiale (création)</dt><dd className="text-slate-400">{fmtDate(t.due_initial, true)}</dd></div>
               <div><dt className="text-xs text-slate-500">Échéance révisée</dt><dd className="font-medium">{t.due_revised ? fmtDate(t.due_revised, true) : '—'}</dd></div>
               {paused > 0 && <>
                 <div><dt className="text-xs text-slate-500">Temps en pause (attente de retour)</dt><dd className="font-medium">{fmtRemaining(paused * 1000)}{waiting && ' (en cours)'}</dd></div>
                 <div><dt className="text-xs text-slate-500">Échéance à tenir</dt><dd className="font-medium">{waiting ? 'En pause' : fmtDate(due, true)}</dd></div>
               </>}
               {t.due_change_reason && <div className="col-span-2"><dt className="text-xs text-slate-500">Motif de la modification</dt><dd>{t.due_change_reason}</dd></div>}
-              <div className="col-span-2"><dt className="text-xs text-slate-500">Urgence</dt>
-                <dd>{t.urgency ? (t.urgency === 'urgent' ? 'Urgente' : 'Non urgente') : sugg ? `Suggérée : ${sugg === 'urgent' ? 'urgente' : 'non urgente'} (échéance ≤ ${settings?.urgency_threshold_hours} h)` : 'À qualifier'}</dd></div>
             </dl>
             {canEdit && <div className="flex flex-wrap gap-2">
               {!t.due_initial && <InitialDue onSet={(v) => act({ due_initial: v })} />}
@@ -273,7 +272,12 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
   const canProvider = isManager || financeWrite
   const providers = useAsync(async () => canProvider ? (await q(supabase.from('providers').select('id, name, specialty, active').order('name'))) as any[] : [], [canProvider])
   const [f, setF] = useState<any>(t)
-  useEffect(() => setF(t), [t])
+  const [unlock, setUnlock] = useState(false)
+  useEffect(() => { setF(t); setUnlock(false) }, [t])
+  const subcontracted = (lineId: string | null) => {
+    const typeId = refs?.lines.find((l: any) => l.id === lineId)?.service_type_id
+    return !!refs?.types.find((x: any) => x.id === typeId)?.subcontracted
+  }
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value === '' ? null : e.target.value })
   const lines = refs?.lines.filter((l: any) => l.project_id === f.project_id) ?? []
   const dels = refs?.deliverables.filter((x: any) => x.service_line_id === f.service_line_id) ?? []
@@ -288,6 +292,16 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
   return (
     <Section title="Fiche" collapsible defaultOpen={false}>
       <fieldset disabled={dis} className="grid gap-3 md:grid-cols-2">
+        {!unlock ? (
+          <div className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-400 md:col-span-2">
+            <dl className="grid min-w-0 gap-1.5 sm:grid-cols-3 sm:gap-3">
+              <div className="min-w-0"><dt className="text-xs">Titre</dt><dd className="truncate">{t.title}</dd></div>
+              <div className="min-w-0"><dt className="text-xs">Client</dt><dd className="truncate">{refs?.clients.find((c: any) => c.id === t.client_id)?.name ?? '—'}</dd></div>
+              <div className="min-w-0"><dt className="text-xs">Échéance</dt><dd>{t.due_initial ? fmtDate(t.due_initial, true) : '—'}</dd></div>
+            </dl>
+            {canEdit && <button type="button" className="tap flex shrink-0 items-center gap-1 text-xs font-medium text-slate-500 hover:text-brand-700" onClick={() => setUnlock(true)} aria-label="Modifier le titre et le client"><Pencil className="size-3.5" />Modifier</button>}
+          </div>
+        ) : <>
         <DictateInput label="Titre" value={f.title ?? ''} onChange={(v) => setF({ ...f, title: v })} />
         <Field label="Client">
           <ClientSelect clients={refs?.clients ?? []} allowNone value={f.client_id ?? ''} onChange={(id) => {
@@ -296,13 +310,14 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
             setF({ ...f, client_id, ...(keep ? {} : { project_id: null, service_line_id: null, deliverable_id: null }) })
           }} />
         </Field>
+        </>}
         <Field label="Projet ou campagne (facultatif)" hint="Utile pour rattacher la tâche à une prestation facturée.">
           <select className="input" value={f.project_id ?? ''} onChange={(e) => setF({ ...f, project_id: e.target.value || null, service_line_id: null, deliverable_id: null })}>
             <option value="">— Aucun —</option>{refs?.projects.filter((p: any) => !f.client_id || p.client_id === f.client_id).map((p: any) => <option key={p.id} value={p.id}>{projectLabel(refs, p.id)}</option>)}
           </select>
         </Field>
         <Field label="Prestation associée">
-          <select className="input" value={f.service_line_id ?? ''} onChange={(e) => setF({ ...f, service_line_id: e.target.value || null, deliverable_id: null })}>
+          <select className="input" value={f.service_line_id ?? ''} onChange={(e) => { const id = e.target.value || null; setF({ ...f, service_line_id: id, deliverable_id: null, ...(subcontracted(id) ? { needs_supplier: true } : {}) }) }}>
             <option value="">— Aucune —</option>{lines.map((l: any) => <option key={l.id} value={l.id}>{l.label}</option>)}
           </select>
         </Field>
@@ -319,7 +334,7 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
           </select>
         </Field>
         {canProvider && <Field label="Prestataire externe" hint="Si la tâche est sous-traitée (photographe, imprimeur…).">
-          <select className="input" value={f.provider_id ?? ''} onChange={set('provider_id')}>
+          <select className="input" value={f.provider_id ?? ''} onChange={(e) => setF({ ...f, provider_id: e.target.value || null, ...(e.target.value ? { needs_supplier: true } : {}) })}>
             <option value="">— Réalisée en interne —</option>
             {(providers.data ?? []).filter((x: any) => x.active || x.id === f.provider_id).map((x: any) => <option key={x.id} value={x.id}>{x.name}{x.specialty ? ` · ${x.specialty}` : ''}</option>)}
           </select>
@@ -348,6 +363,7 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
           </select>
         </Field>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-brand-500" checked={!!f.is_internal} onChange={set('is_internal')} />Travail interne (non facturable, mais mesuré)</label>
+        <label className="flex min-h-11 items-center gap-2 text-sm md:col-span-2"><input type="checkbox" className="size-5 accent-brand-500" checked={!!f.needs_supplier} onChange={set('needs_supplier')} />Sous-traitance : fichiers à transmettre à un fournisseur après validation du client</label>
         <div className="md:col-span-2"><DescriptionField value={f.brief ?? ''} onChange={(v) => setF({ ...f, brief: v || null })} /></div>
       </fieldset>
       <div>
@@ -361,8 +377,8 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
         </div>
       </div>
       {canEdit && <Button kind="primary" onClick={() => {
-        const { title, client_id, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes, points, urgency, importance, recurrence, is_internal, brief } = f
-        onSave({ title, client_id, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes: estimate_minutes === null ? null : +estimate_minutes, points: points === null ? null : +points, urgency, importance, recurrence, is_internal, brief, ...(canProvider ? { provider_id: f.provider_id ?? null } : {}) })
+        const { title, client_id, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes, points, urgency, importance, recurrence, is_internal, needs_supplier, brief } = f
+        onSave({ title, client_id, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes: estimate_minutes === null ? null : +estimate_minutes, points: points === null ? null : +points, urgency, importance, recurrence, is_internal, needs_supplier: !!needs_supplier, brief, ...(canProvider ? { provider_id: f.provider_id ?? null } : {}) })
       }}>Enregistrer la fiche</Button>}
     </Section>
   )
@@ -426,19 +442,31 @@ function BlockForm({ onSubmit }: { onSubmit: (reason: string, who: string) => vo
 function Checklist({ taskId, items, canEdit, reload }: any) {
   const [label, setLabel] = useState('')
   const run = async (p: PromiseLike<any>) => { try { await q(p as any); reload() } catch (e: any) { alert(e.message) } }
+  // Échange avec l’étape voisine ; les positions sont renumérotées pour rester distinctes.
+  const move = async (from: number, to: number) => {
+    const order = [...items]; const [x] = order.splice(from, 1); order.splice(to, 0, x)
+    try {
+      await Promise.all(order.map((it: any, i: number) => it.position === i ? null : q(supabase.from('task_checklist').update({ position: i }).eq('id', it.id))))
+      reload()
+    } catch (e: any) { alert(e.message) }
+  }
   const done = items.filter((i: any) => i.done).length
   return (
     <Section title="Checklist" meta={items.length ? `${done}/${items.length}` : undefined}>
       <ul className="space-y-1">
-        {items.map((i: any) => (
+        {items.map((i: any, n: number) => (
           <li key={i.id} className="flex min-h-11 items-center gap-3">
             <input type="checkbox" className="size-5 accent-brand-500" disabled={!canEdit} checked={i.done} aria-label={i.label}
               onChange={() => run(supabase.from('task_checklist').update({ done: !i.done }).eq('id', i.id))} />
-            <span className={i.done ? 'text-slate-400 line-through' : ''}>{i.label}</span>
+            <span className={cx('min-w-0 flex-1', i.done && 'text-slate-400 line-through')}>{i.label}</span>
+            {canEdit && items.length > 1 && <span className="flex shrink-0">
+              <button type="button" className="tap flex items-center justify-center text-slate-400 hover:text-slate-700 disabled:opacity-30" disabled={n === 0} onClick={() => move(n, n - 1)} aria-label={`Monter l’étape « ${i.label} »`}><ArrowUp className="size-4" /></button>
+              <button type="button" className="tap flex items-center justify-center text-slate-400 hover:text-slate-700 disabled:opacity-30" disabled={n === items.length - 1} onClick={() => move(n, n + 1)} aria-label={`Descendre l’étape « ${i.label} »`}><ArrowDown className="size-4" /></button>
+            </span>}
           </li>
         ))}
       </ul>
-      {canEdit && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (label.trim()) { run(supabase.from('task_checklist').insert({ task_id: taskId, label, position: items.length })); setLabel('') } }}>
+      {canEdit && <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (label.trim()) { run(supabase.from('task_checklist').insert({ task_id: taskId, label, position: items.length ? Math.max(...items.map((i: any) => i.position ?? 0)) + 1 : 0 })); setLabel('') } }}>
         <input className="input" placeholder="Ajouter une étape" value={label} onChange={(e) => setLabel(e.target.value)} /><Button>Ajouter</Button>
       </form>}
     </Section>

@@ -63,7 +63,7 @@ describe('stageTimes', () => {
       ev('2026-12-01T20:00:00Z', 'en_attente_client', 'livree'),
       { kind: 'bloquee', at: '2026-12-01T10:00:00Z', data: {} },
     ])
-    expect(r.minutes).toEqual({ reception: 60, production: 180, verification: 90, retouche: 60, client: 330, pause: 0 })
+    expect(r.minutes).toEqual({ reception: 60, production: 180, verification: 90, retouche: 60, client: 330, fournisseur: 0, pause: 0 })
     expect(r.total).toBe(300) // 720 min moins 90 de vérification et 330 chez le client (temps en pause)
     expect(r.retouches).toBe(1)
     expect(r.closed).toBe(true)

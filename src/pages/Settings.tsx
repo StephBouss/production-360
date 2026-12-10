@@ -125,7 +125,10 @@ function Catalogue() {
             <li key={t.id} className="flex flex-wrap items-center gap-2 py-2">
               <span className={t.active ? 'font-medium' : 'text-slate-400 line-through'}>{t.name}</span>
               {t.is_internal && <Badge>Interne</Badge>}
-              <Button kind="ghost" className="ml-auto !min-h-8" onClick={() => run(() => supabase.from('service_types').update({ active: !t.active }).eq('id', t.id))}>
+              <label className="ml-auto flex min-h-8 items-center gap-1.5 text-xs text-slate-600" title="Les tâches de ce type passent par l’envoi des fichiers à un fournisseur après validation du client.">
+                <input type="checkbox" className="size-4 accent-brand-500" checked={!!t.subcontracted} onChange={() => run(() => supabase.from('service_types').update({ subcontracted: !t.subcontracted }).eq('id', t.id))} />Sous-traitée
+              </label>
+              <Button kind="ghost" className="!min-h-8" onClick={() => run(() => supabase.from('service_types').update({ active: !t.active }).eq('id', t.id))}>
                 {t.active ? 'Désactiver' : 'Réactiver'}
               </Button>
             </li>

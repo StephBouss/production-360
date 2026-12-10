@@ -2,7 +2,7 @@
 // Montants : entiers FCFA. Parts : points de base (10000 = 100 %).
 
 export type TaskStatus =
-  | 'a_planifier' | 'a_faire' | 'en_cours' | 'en_validation' | 'en_attente_client'
+  | 'a_planifier' | 'a_faire' | 'en_cours' | 'en_validation' | 'en_attente_client' | 'chez_fournisseur'
   | 'a_corriger' | 'livree' | 'suspendue' | 'annulee'
 export type DelayCause = 'production' | 'client' | 'brief' | 'dependance' | 'autre_personne'
 
@@ -29,23 +29,23 @@ export interface TaskLike {
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   a_planifier: 'Reçue · à planifier', a_faire: 'Reçue', en_cours: 'En production', en_validation: 'Vérification interne',
-  a_corriger: 'Retouche', en_attente_client: 'Transmise au client', livree: 'Clôturée',
+  a_corriger: 'Retouche', en_attente_client: 'Transmise au client', chez_fournisseur: 'Chez le fournisseur', livree: 'Clôturée',
   suspendue: 'Suspendue', annulee: 'Annulée',
 }
-export const OPEN_STATUSES: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client']
+export const OPEN_STATUSES: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client', 'chez_fournisseur']
 /** Étapes d'attente : le temps est en pause jusqu'au retour (vérification interne ou client). */
 export const WAITING_STATUSES: TaskStatus[] = ['en_validation', 'en_attente_client']
 export const isWaiting = (s: TaskStatus) => WAITING_STATUSES.includes(s)
 
 // ───────── Temps écoulé par étape (calculé depuis l'historique des statuts) ─────────
-export type Stage = 'reception' | 'production' | 'verification' | 'retouche' | 'client' | 'pause'
+export type Stage = 'reception' | 'production' | 'verification' | 'retouche' | 'client' | 'fournisseur' | 'pause'
 export const STAGE_OF: Partial<Record<TaskStatus, Stage>> = {
   a_planifier: 'reception', a_faire: 'reception', en_cours: 'production', en_validation: 'verification',
-  a_corriger: 'retouche', en_attente_client: 'client', suspendue: 'pause',
+  a_corriger: 'retouche', en_attente_client: 'client', chez_fournisseur: 'fournisseur', suspendue: 'pause',
 }
 export const STAGE_LABEL: Record<Stage, string> = {
   reception: 'Reçue, avant démarrage', production: 'Production', verification: 'Vérification interne',
-  retouche: 'Retouches', client: 'Validation client', pause: 'Suspendue',
+  retouche: 'Retouches', client: 'Validation client', fournisseur: 'Chez le fournisseur', pause: 'Suspendue',
 }
 export interface StatusEvent { kind: string; at: string; data?: { avant?: string; apres?: string } | null }
 export interface StageTimes {
@@ -59,7 +59,7 @@ export interface StageTimes {
   closed: boolean
 }
 
-const emptyStages = (): Record<Stage, number> => ({ reception: 0, production: 0, verification: 0, retouche: 0, client: 0, pause: 0 })
+const emptyStages = (): Record<Stage, number> => ({ reception: 0, production: 0, verification: 0, retouche: 0, client: 0, fournisseur: 0, pause: 0 })
 
 /** Heures ouvrées : seul ce temps est compté par les chronomètres (lundi–vendredi, hors jours fériés). */
 export interface WorkHours {
@@ -140,8 +140,8 @@ export function stageTimes(
   }
   const minutes = emptyStages()
   for (const k of Object.keys(seconds) as Stage[]) minutes[k] = Math.round(seconds[k] / 60)
-  // le temps d'attente (vérification interne, validation client) est en pause : il n'entre pas dans le total
-  const totalSeconds = Math.max(0, (end > start ? span(start, end) : 0) - seconds.verification - seconds.client)
+  // le temps d'attente (vérification interne, validation client) et le temps chez le fournisseur n'entrent pas dans le total
+  const totalSeconds = Math.max(0, (end > start ? span(start, end) : 0) - seconds.verification - seconds.client - seconds.fournisseur)
   return {
     seconds, minutes, totalSeconds, total: Math.round(totalSeconds / 60),
     current: closed ? null : STAGE_OF[t.status] ?? null, retouches, sentToClientAt, closed,

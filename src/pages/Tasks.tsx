@@ -83,7 +83,7 @@ export default function Tasks() {
   )
 }
 
-const KANBAN: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client', 'livree']
+const KANBAN: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client', 'chez_fournisseur', 'livree']
 function Kanban({ tasks, onMove }: { tasks: Task[]; onMove: (t: Task, s: TaskStatus) => void }) {
   // Changement de statut via un sélecteur : fiable au doigt (pas de glisser-déposer). Les règles (livraison, validation) restent appliquées par le serveur.
   return (

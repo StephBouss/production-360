@@ -62,7 +62,7 @@ export function Badge({ children, tone = 'slate', className }: { children: React
 }
 
 const STATUS_TONE: Record<TaskStatus, string> = {
-  a_planifier: 'zinc', a_faire: 'slate', en_cours: 'indigo', en_validation: 'sky', en_attente_client: 'amber',
+  a_planifier: 'zinc', a_faire: 'slate', en_cours: 'indigo', en_validation: 'sky', en_attente_client: 'amber', chez_fournisseur: 'violet',
   a_corriger: 'rose', livree: 'mint', suspendue: 'slate', annulee: 'slate',
 }
 export const StatusBadge = ({ s }: { s: TaskStatus }) => <Badge tone={STATUS_TONE[s]}>{STATUS_LABEL[s]}</Badge>

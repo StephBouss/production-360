@@ -109,7 +109,7 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
   const { profiles, profile, isManager, settings } = useSession()
   const th = settings?.urgency_threshold_hours ?? 48
   const fromProject = defaultProjectId ? refs?.projects.find((p) => p.id === defaultProjectId) : undefined
-  const [f, setF] = useState({ title: '', client_id: fromProject?.client_id ?? '', brief: '', assignee_id: profile?.id ?? '', due: '', urgency: '', importance: '' })
+  const [f, setF] = useState({ title: '', client_id: fromProject?.client_id ?? '', brief: '', assignee_id: profile?.id ?? '', due: '', urgency: '', importance: '', needs_supplier: false })
   const [answers, setAnswers] = useState<QualifAnswers>({})
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ task: Task; prios: ReturnType<typeof topPriorities> } | null>(null)
@@ -122,7 +122,7 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
   const preview = quadrant({ due_initial: localInputToIso(f.due), due_revised: null, urgency, importance } as TaskLike, new Date(), th)
   const sugg = f.due ? suggestUrgency({ due_initial: localInputToIso(f.due), due_revised: null }, new Date(), th) : null
 
-  function reset() { setF({ ...f, title: '', brief: '', due: '', urgency: '', importance: '' }); setAnswers({}); setDone(null); setError(null) }
+  function reset() { setF({ ...f, title: '', brief: '', due: '', urgency: '', importance: '', needs_supplier: false }); setAnswers({}); setDone(null); setError(null) }
   function close() { reset(); onClose() }
 
   async function submit(e: React.FormEvent) {
@@ -131,7 +131,7 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
       const t = await q(supabase.from('tasks').insert({
         title: f.title.trim(), client_id: fromProject?.client_id ?? (f.client_id || null), project_id: defaultProjectId ?? null, brief: f.brief.trim() || null,
         assignee_id: f.assignee_id || null,
-        due_initial: localInputToIso(f.due), urgency, importance,
+        due_initial: localInputToIso(f.due), urgency, importance, needs_supplier: f.needs_supplier,
         status: f.due ? 'a_faire' : 'a_planifier',
       }).select().single()) as Task
       onCreated(t)
@@ -195,6 +195,7 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
           </Field>
           <Field label="Échéance"><input className="input" type="datetime-local" value={f.due} onChange={set('due')} /></Field>
         </div>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-brand-500" checked={f.needs_supplier} onChange={(e) => setF({ ...f, needs_supplier: e.target.checked })} />Sous-traitance : fichiers à transmettre à un fournisseur après validation du client (impression…)</label>
         <div className="rounded-xl bg-white/60 p-3 ring-1 ring-slate-200">
           <QualifyQuestions answers={answers} onChange={setAnswers} />
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-sm">
@@ -237,7 +238,9 @@ export function useTick(ms = 1000, on = true) {
   }, [ms, on])
 }
 
-const STAGE_ORDER: Stage[] = ['reception', 'production', 'verification', 'retouche', 'client', 'pause']
+const STAGE_ORDER: Stage[] = ['reception', 'production', 'verification', 'retouche', 'client', 'fournisseur', 'pause']
+/** Étapes facultatives : affichées seulement si la tâche y est passée. */
+const optionalStage = (s: Stage, sec: number, live: boolean) => (s !== 'pause' && s !== 'fournisseur') || sec > 0 || live
 
 export function StageChronos({ t, events }: { t: { status: TaskStatus; received_at: string; delivered_at?: string | null; estimate_minutes?: number | null }; events: StatusEvent[] }) {
   const closed = t.status === 'livree' || t.status === 'annulee'
@@ -260,7 +263,7 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
         </div>
       </div>
       <ul className="divide-y divide-line">
-        {STAGE_ORDER.filter((s) => s !== 'pause' || r.seconds.pause > 0).map((s) => {
+        {STAGE_ORDER.filter((s) => optionalStage(s, r.seconds[s], r.current === s)).map((s) => {
           const live = r.current === s
           const sec = r.seconds[s]
           return (
@@ -269,6 +272,7 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
                 <span className={cx('size-1.5 rounded-full', live ? (off ? 'bg-brand-200' : 'bg-brand-500') : sec > 0 ? 'bg-slate-400' : 'bg-slate-200')} />
                 {STAGE_LABEL[s]}{s === 'retouche' && r.retouches > 0 && <span className="text-xs text-slate-500">({r.retouches}×)</span>}
                 {(s === 'verification' || s === 'client') && <span className="text-xs text-slate-400">attente, hors total</span>}
+                {s === 'fournisseur' && <span className="text-xs text-slate-400">hors total</span>}
               </span>
               <span className={cx('num', live ? 'font-semibold text-brand-700' : '')}>{fmtChrono(sec)}</span>
             </li>
@@ -319,7 +323,7 @@ export function GlobalChronos({ tasks, events }: { tasks: Task[]; events: Record
         <span className="num text-xl font-semibold text-slate-900">{fmtChrono(g.totalSeconds)}</span>
       </div>
       <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2 text-xs lg:grid-cols-6">
-        {STAGE_ORDER.filter((s) => s !== 'pause' || g.seconds.pause > 0).map((s) => (
+        {STAGE_ORDER.filter((s) => optionalStage(s, g.seconds[s], false)).map((s) => (
           <div key={s}>
             <div className="text-slate-500">{STAGE_LABEL[s]}</div>
             <div className="num mt-0.5 font-medium text-slate-800">{fmtChrono(g.seconds[s])}</div>
