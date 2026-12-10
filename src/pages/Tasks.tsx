@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Plus, Search, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronDown, Plus, Search } from 'lucide-react'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, fetchStatusEvents, fetchTasks, updateTask } from '../lib/api'
-import { useSession } from '../lib/session'
+import { fetchRefs, fetchStatusEvents, fetchTasks, taskOrigin, updateTask, type Refs } from '../lib/api'
+import { holidayMap } from '../lib/holidays'
+import { DayAgenda, MonthGrid, QUAD_COLOR, STATUS_DOT, ymOf } from '../components/MonthGrid'
+import { useSession, nameOf } from '../lib/session'
 import { STATUS_LABEL, OPEN_STATUSES, quadrant, isLate, localDateKey, effectiveDue, type TaskStatus, type Quadrant } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Button, Empty, ErrorBox, Loading, PageHeader, Segmented, cx } from '../components/ui'
@@ -73,7 +75,7 @@ export default function Tasks() {
         list.length === 0 ? <Empty title="Aucune tâche" hint="Aucune tâche ne correspond à ces filtres." action={<Button kind="primary" onClick={() => setCreating(true)}>Créer une tâche</Button>} /> :
         view === 'liste' ? (
           <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">{list.map((t) => <TaskCard key={t.id} t={t} refs={refs.data} events={events.data?.[t.id] ?? (events.data ? [] : undefined)} />)}</div>
-        ) : view === 'kanban' ? <Kanban tasks={list} onMove={async (t, s) => {
+        ) : view === 'kanban' ? <Kanban tasks={list} refs={refs.data} onMove={async (t, s) => {
           try { const u = await updateTask(t.id, { status: s }); tasks.setData((tasks.data ?? []).map((x) => (x.id === u.id ? u : x))); events.reload() }
           catch (e: any) { alert(e.message) }
         }} /> : <Calendar tasks={list} />}
@@ -84,28 +86,51 @@ export default function Tasks() {
 }
 
 const KANBAN: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client', 'chez_fournisseur', 'livree']
-function Kanban({ tasks, onMove }: { tasks: Task[]; onMove: (t: Task, s: TaskStatus) => void }) {
-  // Changement de statut via un sélecteur : fiable au doigt (pas de glisser-déposer). Les règles (livraison, validation) restent appliquées par le serveur.
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'
+const shortDate = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
+
+function Kanban({ tasks, refs, onMove }: { tasks: Task[]; refs: Refs | null; onMove: (t: Task, s: TaskStatus) => void }) {
+  // Changement de statut via un sélecteur natif : fiable au doigt (pas de glisser-déposer). Les règles (livraison, validation) restent appliquées par le serveur.
+  const { profiles, settings } = useSession()
+  const th = settings?.urgency_threshold_hours ?? 48
+  const now = new Date()
   return (
-    <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2">
+    <div className="no-scrollbar -mx-4 flex snap-x items-start gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:px-0">
       {KANBAN.map((s) => {
         const col = tasks.filter((t) => t.status === s)
         return (
-          <div key={s} className="w-[78vw] max-w-[290px] shrink-0 snap-start rounded-2xl bg-slate-200/40 p-2.5">
-            <div className="mb-2 flex items-center justify-between px-1 text-sm font-semibold text-slate-700">{STATUS_LABEL[s]}<span className="text-xs text-slate-500">{col.length}</span></div>
-            <div className="space-y-2">
-              {col.map((t) => (
-                <div key={t.id} className="surface rounded-xl p-3">
-                  <a href={`#/taches/${t.id}`} className="block text-sm font-semibold leading-snug">{t.title}</a>
-                  {effectiveDue(t) && <div className="mt-1 text-xs text-slate-500">Échéance {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short' }).format(effectiveDue(t)!)}</div>}
-                  <select aria-label="Changer le statut" className="input mt-2 !py-1.5 text-xs" value={t.status} onChange={(e) => onMove(t, e.target.value as TaskStatus)}>
-                    {(Object.keys(STATUS_LABEL) as TaskStatus[]).map((x) => <option key={x} value={x}>{STATUS_LABEL[x]}</option>)}
-                  </select>
-                </div>
-              ))}
-              {col.length === 0 && <p className="px-1 py-3 text-xs text-slate-400">Vide</p>}
+          <section key={s} aria-label={STATUS_LABEL[s]} className="flex w-[80vw] max-w-[272px] shrink-0 snap-start flex-col rounded-xl bg-slate-100/70 md:w-[256px]">
+            <header className="flex items-center gap-2 px-3 pb-2 pt-3">
+              <span className={cx('size-2 rounded-full', STATUS_DOT[s])} />
+              <h3 className="text-[13px] font-semibold text-slate-700">{STATUS_LABEL[s]}</h3>
+              <span className="num ml-auto rounded-full bg-white px-1.5 text-[11px] font-medium text-slate-500 ring-1 ring-line">{col.length}</span>
+            </header>
+            <div className="flex flex-col gap-1.5 px-1.5 pb-1.5">
+              {col.map((t) => {
+                const due = effectiveDue(t), late = isLate(t, now), q = quadrant(t, now, th)
+                const who = nameOf(profiles, t.assignee_id)
+                return (
+                  <article key={t.id} className="group relative rounded-lg border border-line bg-white p-2.5 transition-colors hover:border-slate-300">
+                    <a href={`#/taches/${t.id}`} className="line-clamp-2 text-[13px] font-medium leading-snug text-slate-900 after:absolute after:inset-0">{t.title}</a>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">{taskOrigin(refs, t)}</p>
+                    <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
+                      <span className="inline-flex items-center gap-1" title={q === 'A_QUALIFIER' ? 'À qualifier' : q}><span className={cx('size-1.5 rounded-full', QUAD_COLOR[q])} />{q === 'A_QUALIFIER' ? '—' : q}</span>
+                      {due && <span className={cx('num', late && 'font-medium text-rose-600')}>{shortDate.format(due)}</span>}
+                      {t.blocked && <span className="font-medium text-rose-600">Bloquée</span>}
+                      <label className="relative z-10 ml-auto inline-flex min-h-7 cursor-pointer items-center gap-0.5 rounded-md px-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+                        Déplacer<ChevronDown className="size-3" />
+                        <select aria-label={`Changer le statut de « ${t.title} »`} className="absolute inset-0 cursor-pointer opacity-0" value={t.status} onChange={(e) => onMove(t, e.target.value as TaskStatus)}>
+                          {(Object.keys(STATUS_LABEL) as TaskStatus[]).map((x) => <option key={x} value={x}>{STATUS_LABEL[x]}</option>)}
+                        </select>
+                      </label>
+                      <span title={who} className="flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-semibold text-slate-600">{initials(who)}</span>
+                    </div>
+                  </article>
+                )
+              })}
+              {col.length === 0 && <p className="rounded-lg border border-dashed border-slate-300/80 px-3 py-4 text-center text-xs text-slate-400">Aucune tâche</p>}
             </div>
-          </div>
+          </section>
         )
       })}
     </div>
@@ -113,46 +138,23 @@ function Kanban({ tasks, onMove }: { tasks: Task[]; onMove: (t: Task, s: TaskSta
 }
 
 function Calendar({ tasks }: { tasks: Task[] }) {
-  const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
-  const [day, setDay] = useState<string | null>(localDateKey(new Date()))
+  const today = localDateKey(new Date())
+  const [ym, setYm] = useState(() => ymOf(today))
+  const [day, setDay] = useState<string | null>(today)
+  const holidays = useMemo(() => holidayMap([ym.y - 1, ym.y, ym.y + 1]), [ym.y])
   const byDay = useMemo(() => {
     const m = new Map<string, Task[]>()
     tasks.forEach((t) => { const d = effectiveDue(t); if (d) { const k = localDateKey(d); m.set(k, [...(m.get(k) ?? []), t]) } })
     return m
   }, [tasks])
-  const first = (month.getDay() + 6) % 7 // lundi = 0
-  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-  const key = (d: number) => `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
-  const today = localDateKey(new Date())
   const undated = tasks.filter((t) => !effectiveDue(t)).length
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-      <div className="surface rounded-xl p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <button aria-label="Mois précédent" className="tap flex items-center justify-center rounded-lg hover:bg-white" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft className="size-5" /></button>
-          <div className="font-semibold capitalize">{new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(month)}</div>
-          <button aria-label="Mois suivant" className="tap flex items-center justify-center rounded-lg hover:bg-white" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}><ChevronRight className="size-5" /></button>
-        </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400">{['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <div key={i}>{d}</div>)}</div>
-        <div className="mt-1 grid grid-cols-7 gap-1">
-          {Array.from({ length: first }).map((_, i) => <div key={'e' + i} />)}
-          {Array.from({ length: days }).map((_, i) => {
-            const k = key(i + 1), n = byDay.get(k)?.length ?? 0
-            return (
-              <button key={k} onClick={() => setDay(k)} aria-label={`${i + 1} : ${n} tâche(s)`}
-                className={cx('flex aspect-square flex-col items-center justify-center rounded-xl text-sm transition', day === k ? 'bg-brand-500 text-white' : k === today ? 'bg-brand-50 font-semibold text-brand-700' : 'hover:bg-white')}>
-                {i + 1}
-                {n > 0 && <span className={cx('mt-0.5 rounded-full px-1.5 text-[10px] font-bold', day === k ? 'bg-white/30' : 'bg-brand-100 text-brand-700')}>{n}</span>}
-              </button>
-            )
-          })}
-        </div>
-        {undated > 0 && <p className="mt-2 text-xs text-slate-500">{undated} tâche(s) sans échéance n’apparaissent pas dans le calendrier.</p>}
+    <div className="grid items-start gap-4 lg:grid-cols-[1fr_320px]">
+      <div>
+        <MonthGrid ym={ym} onYm={setYm} today={today} selected={day} onSelect={(k) => { setDay(k); if (!k.startsWith(`${ym.y}-${String(ym.m).padStart(2, '0')}`)) setYm(ymOf(k)) }} byDay={byDay} holidays={holidays} />
+        {undated > 0 && <p className="mt-2 px-1 text-xs text-slate-500">{undated} tâche{undated > 1 ? 's' : ''} sans échéance n’apparai{undated > 1 ? 'ssent' : 't'} pas dans le calendrier.</p>}
       </div>
-      <div className="space-y-2">
-        <h3 className="px-1 text-sm font-semibold text-slate-600">{day ? new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(day + 'T12:00:00')) : 'Choisissez un jour'}</h3>
-        {(day && byDay.get(day)?.length) ? byDay.get(day)!.map((t) => <TaskCard key={t.id} t={t} refs={null} compact />) : <Empty title="Rien à cette date" />}
-      </div>
+      <DayAgenda day={day} tasks={day ? byDay.get(day) ?? [] : []} />
     </div>
   )
 }
