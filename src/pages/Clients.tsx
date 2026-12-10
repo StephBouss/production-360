@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Building2, ChevronRight, Plus } from 'lucide-react'
+import { Building2, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
@@ -58,6 +58,24 @@ function ClientsTab() {
   const [projectId, setProjectId] = useState<string | null>(null)
   const [sheet, setSheet] = useState<null | 'client' | 'project' | 'line' | { deliverableLine: ServiceLine } | { deliverable: Deliverable } | { line: ServiceLine }>(null)
   const reloadAll = () => { refs.reload(); fin.reload(); splits.reload() }
+  const [delErr, setDelErr] = useState<string | null>(null)
+  async function removeClient(id: string, name: string) {
+    setDelErr(null)
+    const nProj = refs.data!.projects.filter((p) => p.client_id === id).length
+    const nTask = (tasks.data ?? []).filter((t) => t.client_id === id).length
+    if (nProj || nTask) {
+      setDelErr(`Impossible de supprimer « ${name} » : il a encore ${[nProj && `${nProj} projet(s)`, nTask && `${nTask} tâche(s)`].filter(Boolean).join(' et ')}. Supprimez-les ou rattachez-les à un autre client d’abord.`)
+      return
+    }
+    if (!confirm(`Supprimer définitivement le client « ${name} » ?`)) return
+    try {
+      const gone = await q(supabase.from('clients').delete().eq('id', id).select('id')) as any[]
+      if (!gone.length) throw new Error('Suppression refusée : droits insuffisants.')
+      reloadAll(); tasks.reload()
+    } catch (e: any) {
+      setDelErr(/foreign key|23503/i.test(e.message) ? `Impossible de supprimer « ${name} » : des projets ou des tâches y sont encore rattachés.` : e.message)
+    }
+  }
 
   if (refs.loading) return <Loading />
   if (refs.error) return <ErrorBox error={refs.error} onRetry={refs.reload} />
@@ -92,6 +110,7 @@ function ClientsTab() {
         </>}
       </div>
 
+      {delErr && <ErrorBox error={delErr} />}
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <div className={cx('space-y-2', project && 'hidden lg:block')}>
           {r.clients.length === 0 ? <Empty title="Aucun client" hint="Créez un premier client pour rattacher des projets." /> :
@@ -101,6 +120,8 @@ function ClientsTab() {
                   <Building2 className="size-4 text-brand-500" />
                   <span className="font-semibold">{c.name}</span>
                   {c.is_internal && <Badge>Interne</Badge>}
+                  {canEdit && <button type="button" aria-label={`Supprimer le client ${c.name}`} title="Supprimer le client"
+                    className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600" onClick={() => removeClient(c.id, c.name)}><Trash2 className="size-4" /></button>}
                 </div>
                 <ClientMini k={clientKpis(kin, now, c.id)} financeRead={financeRead} />
                 {r.projects.filter((p) => p.client_id === c.id).map((p) => (

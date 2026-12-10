@@ -27,7 +27,7 @@ async function loadAll(id: string) {
 }
 
 export default function TaskDetail({ id }: { id: string }) {
-  const { profile, profiles, isManager, settings } = useSession()
+  const { profile, profiles, isManager, isAdmin, settings } = useSession()
   const d = useAsync(() => loadAll(id), [id])
   const refs = useAsync(fetchRefs, [])
   const others = useAsync(fetchTasks, [])
@@ -45,6 +45,19 @@ export default function TaskDetail({ id }: { id: string }) {
   const act = async (patch: Partial<Task>) => {
     setErr(null)
     try { await updateTask(t.id, patch); await d.reload(); setSheet(null) } catch (e: any) { setErr(e.message) }
+  }
+  const removeTask = async () => {
+    if (!confirm(`Supprimer définitivement la tâche « ${t.title} » ?\n\nSes commentaires, pièces jointes, temps passés et son historique seront aussi supprimés. Cette action est irréversible.`)) return
+    setErr(null)
+    try {
+      // les occurrences d'une tâche récurrente ne doivent pas bloquer la suppression
+      await q(supabase.from('tasks').update({ recurrence_parent_id: null }).eq('recurrence_parent_id', t.id))
+      const gone = await q(supabase.from('tasks').delete().eq('id', t.id).select('id')) as any[]
+      if (!gone.length) throw new Error('Suppression refusée : seule la direction peut supprimer une tâche.')
+      const paths = d.data.files.map((f: any) => f.storage_path)
+      if (paths.length) await supabase.storage.from('attachments').remove(paths)
+      location.hash = '#/taches'
+    } catch (e: any) { setErr(e.message) }
   }
   const now = new Date()
   const sugg = suggestUrgency(t, now, settings?.urgency_threshold_hours)
@@ -107,6 +120,7 @@ export default function TaskDetail({ id }: { id: string }) {
             isManager && !['livree', 'annulee', 'en_attente_client'].includes(t.status) && { label: 'Clôturer directement', run: () => setSheet('livrer') },
             isManager && !['livree', 'annulee', 'suspendue'].includes(t.status) && { label: 'Suspendre', run: () => act({ status: 'suspendue' }) },
             isManager && !['livree', 'annulee'].includes(t.status) && { label: 'Annuler la tâche', danger: true, run: () => confirm('Annuler cette tâche ? Elle restera consultable.') && act({ status: 'annulee' }) },
+            isAdmin && { label: 'Supprimer la tâche', danger: true, run: removeTask },
           ]} />
         </div>
       </Card>
