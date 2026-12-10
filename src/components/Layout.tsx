@@ -4,6 +4,7 @@ import { useSession } from '../lib/session'
 import { useNewVersion, useOnline } from '../lib/useAsync'
 import { supabase } from '../lib/supabase'
 import { cx } from './ui'
+import { NotificationBell } from './Notifications'
 
 export const Logo = () => (
   <div className="flex items-center gap-2">
@@ -51,6 +52,7 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
               <div className="truncate text-sm font-semibold">{profile?.full_name}</div>
               <div className="truncate text-xs text-slate-500">{profile && roleLabel[profile.role]}</div>
             </div>
+            <NotificationBell className="!min-w-9" />
             <button aria-label="Se déconnecter" title="Se déconnecter" className="tap flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => supabase.auth.signOut()}><LogOut className="size-4" /></button>
           </div>
         </div>
@@ -71,7 +73,7 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
         {settings?.is_demo && (
           <div className="no-print border-b border-brand-100 bg-brand-50 px-4 py-1.5 text-center text-xs font-medium text-brand-700">Mode démonstration : données fictives</div>
         )}
-        <header className="no-print flex items-center justify-between border-b border-line bg-white px-4 py-3 md:hidden"><Logo /></header>
+        <header className="no-print flex items-center justify-between border-b border-line bg-white px-4 py-2 md:hidden"><Logo /><NotificationBell /></header>
         <main className="mx-auto max-w-6xl px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8">{children}</main>
       </div>
 

@@ -106,3 +106,14 @@ npm run typecheck
 - `tests/demo.test.ts` : charge le seed de démo et vérifie les chiffres attendus.
 
 Les tests ne demandent ni compte Supabase ni réseau.
+
+## 6. Relances et notifications du téléphone
+- Pendant « Vérification interne » et « Transmise au client », le temps est en pause : l'échéance est repoussée d'autant et la tâche ne passe jamais « En retard ».
+- Une date de retour peut être fixée pendant ces étapes. `run_return_reminders()` crée une relance ce jour-là, puis tous les 2 jours, à partir de 8 h (heure de l'agence), pour la personne qui a fixé la date.
+- La migration `*_cron_relances.sql` active `pg_net` et planifie, toutes les heures à hh:10, la création des relances puis l'appel de la fonction `send-push`.
+- Secrets de la fonction (`npx supabase secrets set …`) : `PUSH_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `APP_URL`. Le même `PUSH_SECRET` est rangé dans Vault sous le nom `push_secret` :
+  ```sql
+  select vault.create_secret('<PUSH_SECRET>', 'push_secret');
+  ```
+- Déploiement : `npx supabase functions deploy send-push --no-verify-jwt`.
+- La clé publique VAPID est aussi dans `src/lib/push.ts` (elle n'est pas secrète). Si vous changez de paire de clés, changez les deux.

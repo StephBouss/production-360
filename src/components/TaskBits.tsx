@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, Lock, Timer, User } from 'lucide-react'
+import { CalendarClock, Lock, PauseCircle, Timer, User } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import {
   quadrant, suggestUrgency, isLate, classifyFromAnswers, topPriorities, URGENCY_QUESTIONS, IMPORTANCE_QUESTIONS,
-  type Answer, type QualifAnswers, type TaskLike, stageTimes, sumStageTimes, fmtChrono, STAGE_LABEL, type Stage, type StatusEvent, type TaskStatus, type WorkHours, isWorkingNow,
+  type Answer, type QualifAnswers, type TaskLike, stageTimes, sumStageTimes, fmtChrono, STAGE_LABEL, deadline, isWaiting, pausedSeconds, localDateKey, type Stage, type StatusEvent, type TaskStatus, type WorkHours, isWorkingNow,
 } from '../lib/metrics'
 import { isGabonHoliday } from '../lib/holidays'
 import { DescriptionField, DictateInput } from './Dictation'
@@ -16,7 +16,8 @@ export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | n
   const { profiles, settings } = useSession()
   const now = new Date()
   const late = isLate(t, now)
-  const due = t.due_revised ?? t.due_initial
+  const due = deadline(t, now)?.toISOString()
+  const waiting = isWaiting(t.status)
   return (
     <a href={`#/taches/${t.id}`} className="surface block rounded-xl p-3.5 transition-colors hover:border-slate-300">
       <div className="flex items-start justify-between gap-2">
@@ -30,7 +31,9 @@ export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | n
         <QuadrantBadge q={quadrant(t, now, settings?.urgency_threshold_hours)} />
         {t.blocked && <Badge tone="rose"><Lock className="size-3" />Bloquée</Badge>}
         {late && <Badge tone="rose">En retard</Badge>}
-        {due && <span className={cx('inline-flex items-center gap-1', late && 'font-medium text-rose-600')}><CalendarClock className="size-3.5" />{fmtDate(due, true)}{t.due_revised && ' (révisée)'}</span>}
+        {waiting && <Badge tone="sky"><PauseCircle className="size-3" />Temps en pause</Badge>}
+        {waiting && t.return_expected_on && <span className={cx('inline-flex items-center gap-1', t.return_expected_on <= localDateKey(now) && 'font-medium text-rose-600')}>Retour attendu le {fmtDate(t.return_expected_on)}</span>}
+        {due && !waiting && <span className={cx('inline-flex items-center gap-1', late && 'font-medium text-rose-600')}><CalendarClock className="size-3.5" />{fmtDate(due, true)}{t.due_revised && ' (révisée)'}{pausedSeconds(t, now) > 0 && ' (pauses incluses)'}</span>}
         <span className="inline-flex items-center gap-1"><User className="size-3.5" />{nameOf(profiles, t.assignee_id)}</span>
       </div>
       {events && <CardChrono t={t} events={events} />}
@@ -252,7 +255,7 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
         <div>
           <h2 className="flex items-center gap-1.5 text-[15px] font-semibold text-slate-900">Chronomètre
             <Info>Chaque chronomètre démarre et s’arrête tout seul au changement d’étape. Seules les heures ouvrées comptent ({fmtHM(w.startMin)}–{fmtHM(w.endMin)}{w.lunchStart != null && w.lunchEnd != null ? `, sans la pause ${fmtHM(w.lunchStart)}–${fmtHM(w.lunchEnd)}` : ''}, du lundi au vendredi, hors jours fériés).</Info></h2>
-          <p className="text-xs text-slate-500">{r.closed ? 'Arrêté à la clôture.' : off ? 'En pause : hors heures ouvrées' : r.current ? `En cours : ${STAGE_LABEL[r.current]}` : 'En pause'}</p>
+          <p className="text-xs text-slate-500">{r.closed ? 'Arrêté à la clôture.' : isWaiting(t.status) ? `En pause : attente du retour (${STAGE_LABEL[r.current!].toLowerCase()})` : off ? 'En pause : hors heures ouvrées' : r.current ? `En cours : ${STAGE_LABEL[r.current]}` : 'En pause'}</p>
         </div>
         <div className="text-right">
           <div className={cx('num text-2xl font-semibold', r.closed ? 'text-slate-700' : 'text-slate-900')}>{fmtChrono(r.totalSeconds)}</div>
@@ -267,6 +270,7 @@ export function StageChronos({ t, events }: { t: { status: TaskStatus; received_
               <span className="flex items-center gap-2">
                 <span className={cx('size-1.5 rounded-full', live ? (off ? 'bg-brand-200' : 'bg-brand-500') : sec > 0 ? 'bg-slate-400' : 'bg-slate-200')} />
                 {STAGE_LABEL[s]}{s === 'retouche' && r.retouches > 0 && <span className="text-xs text-slate-500">({r.retouches}×)</span>}
+                {(s === 'verification' || s === 'client') && <span className="text-xs text-slate-400">attente, hors total</span>}
               </span>
               <span className={cx('num', live ? 'font-semibold text-brand-700' : '')}>{fmtChrono(sec)}</span>
             </li>
@@ -294,7 +298,7 @@ function CardChrono({ t, events }: { t: Task; events: StatusEvent[] }) {
     <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line pt-2 text-xs text-slate-500">
       <span className="inline-flex items-center gap-1">
         <Timer className={cx('size-3.5', r.current ? 'text-brand-600' : 'text-slate-400')} />
-        {r.current ? <>{STAGE_LABEL[r.current]} <b className="num font-medium text-slate-800">{fmtChrono(r.seconds[r.current])}</b>{off && <span className="text-slate-400">(pause)</span>}</> : 'Chronomètre arrêté'}
+        {r.current ? <>{STAGE_LABEL[r.current]} <b className="num font-medium text-slate-800">{fmtChrono(r.seconds[r.current])}</b>{(off || isWaiting(t.status)) && <span className="text-slate-400">(pause)</span>}</> : 'Chronomètre arrêté'}
       </span>
       <span>Total <b className="num font-medium text-slate-800">{fmtChrono(r.totalSeconds)}</b></span>
     </div>

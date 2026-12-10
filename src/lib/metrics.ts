@@ -23,6 +23,8 @@ export interface TaskLike {
   work_done_at: string | null
   internal_validated_at: string | null
   delivered_at: string | null
+  paused_seconds?: number | null   // pauses terminées (vérification interne, validation client)
+  paused_since?: string | null     // pause en cours
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
@@ -31,6 +33,9 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
   suspendue: 'Suspendue', annulee: 'Annulée',
 }
 export const OPEN_STATUSES: TaskStatus[] = ['a_planifier', 'a_faire', 'en_cours', 'en_validation', 'a_corriger', 'en_attente_client']
+/** Étapes d'attente : le temps est en pause jusqu'au retour (vérification interne ou client). */
+export const WAITING_STATUSES: TaskStatus[] = ['en_validation', 'en_attente_client']
+export const isWaiting = (s: TaskStatus) => WAITING_STATUSES.includes(s)
 
 // ───────── Temps écoulé par étape (calculé depuis l'historique des statuts) ─────────
 export type Stage = 'reception' | 'production' | 'verification' | 'retouche' | 'client' | 'pause'
@@ -135,7 +140,8 @@ export function stageTimes(
   }
   const minutes = emptyStages()
   for (const k of Object.keys(seconds) as Stage[]) minutes[k] = Math.round(seconds[k] / 60)
-  const totalSeconds = Math.max(0, end > start ? span(start, end) : 0)
+  // le temps d'attente (vérification interne, validation client) est en pause : il n'entre pas dans le total
+  const totalSeconds = Math.max(0, (end > start ? span(start, end) : 0) - seconds.verification - seconds.client)
   return {
     seconds, minutes, totalSeconds, total: Math.round(totalSeconds / 60),
     current: closed ? null : STAGE_OF[t.status] ?? null, retouches, sentToClientAt, closed,
@@ -244,8 +250,8 @@ export function effectiveDue(t: Pick<TaskLike, 'due_initial' | 'due_revised'>): 
 }
 
 /** Suggestion d'urgence selon l'échéance (seuil configurable, 48 h par défaut). */
-export function suggestUrgency(t: Pick<TaskLike, 'due_initial' | 'due_revised'>, now: Date, thresholdHours = 48) {
-  const due = effectiveDue(t)
+export function suggestUrgency(t: Pick<TaskLike, 'due_initial' | 'due_revised' | 'paused_seconds' | 'paused_since'>, now: Date, thresholdHours = 48) {
+  const due = deadline(t, now)
   if (!due) return null
   return due.getTime() - now.getTime() <= thresholdHours * 3600_000 ? 'urgent' : 'non_urgent'
 }
@@ -308,9 +314,31 @@ export function topPriorities(tasks: TaskLike[], now: Date, thresholdHours = 48,
     .slice(0, n)
 }
 
-export function isLate(t: TaskLike, now: Date) {
+/** Secondes de pause cumulées à l'instant « now » (pauses terminées + pause en cours). */
+export function pausedSeconds(t: Pick<TaskLike, 'paused_seconds' | 'paused_since'>, now: Date): number {
+  const running = t.paused_since ? Math.max(0, Math.floor((now.getTime() - Date.parse(t.paused_since)) / 1000)) : 0
+  return Number(t.paused_seconds ?? 0) + running
+}
+
+/** Échéance à tenir : l'échéance est repoussée du temps passé en attente de retour. */
+export function deadline(t: Pick<TaskLike, 'due_initial' | 'due_revised' | 'paused_seconds' | 'paused_since'>, now: Date): Date | null {
   const due = effectiveDue(t)
-  return !!due && due < now && OPEN_STATUSES.includes(t.status) && !t.internal_validated_at
+  return due ? new Date(due.getTime() + pausedSeconds(t, now) * 1000) : null
+}
+
+/** Temps restant avant l'échéance, en clair : « 2 j 3 h », « 5 h 20 », « 12 min ». */
+export function fmtRemaining(ms: number): string {
+  const m = Math.max(0, Math.round(Math.abs(ms) / 60000))
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mn = m % 60
+  if (d > 0) return `${d} j${h ? ` ${h} h` : ''}`
+  if (h > 0) return `${h} h${mn ? ` ${String(mn).padStart(2, '0')}` : ''}`
+  return `${mn} min`
+}
+
+export function isLate(t: TaskLike, now: Date) {
+  if (!OPEN_STATUSES.includes(t.status) || isWaiting(t.status) || t.internal_validated_at) return false
+  const due = deadline(t, now)
+  return !!due && due < now
 }
 
 // ───────── Performance ─────────

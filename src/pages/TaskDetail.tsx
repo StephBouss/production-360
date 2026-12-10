@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CheckCircle2, Clock, Link2, Lock, MoreHorizontal, Paperclip, Send, Trash2, Unlock } from 'lucide-react'
+import { ArrowLeft, BellRing, CheckCircle2, Clock, Link2, Lock, MoreHorizontal, Paperclip, PauseCircle, Send, Trash2, Unlock } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
 import { useSession, nameOf } from '../lib/session'
 import { fetchRefs, fetchTasks, projectLabel, taskOrigin, updateTask, isoToLocalInput, localInputToIso } from '../lib/api'
-import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, type DelayCause } from '../lib/metrics'
+import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, deadline, isWaiting, pausedSeconds, fmtRemaining, localDateKey, type DelayCause } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate, fmtMin } from '../components/ui'
 import { QualifySection, StageChronos } from '../components/TaskBits'
@@ -63,7 +63,9 @@ export default function TaskDetail({ id }: { id: string }) {
   const sugg = suggestUrgency(t, now, settings?.urgency_threshold_hours)
   const totalTime = d.data.time.reduce((s: number, x: any) => s + x.minutes, 0)
   const chrono = stageTimes(t, d.data.events, now)
-  const due = t.due_revised ?? t.due_initial
+  const waiting = isWaiting(t.status)
+  const due = deadline(t, now)?.toISOString() ?? null
+  const paused = pausedSeconds(t, now)
 
   return (
     <div className="space-y-4">
@@ -75,7 +77,7 @@ export default function TaskDetail({ id }: { id: string }) {
             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
               <span>{taskOrigin(refs.data, t)}</span>
               <span>{nameOf(profiles, t.assignee_id)}</span>
-              {due && <span>Échéance {fmtDate(due, true)}</span>}
+              {due && !waiting && <span>Échéance {fmtDate(due, true)}</span>}
             </div>
           </div>
           <div className="flex items-center gap-1.5"><QuadrantBadge q={quadrant(t, now, settings?.urgency_threshold_hours)} /><StatusBadge s={t.status} /></div>
@@ -87,6 +89,8 @@ export default function TaskDetail({ id }: { id: string }) {
             {(chrono.retouches > 0 || t.status === 'a_corriger') && <Badge tone="rose">{chrono.retouches} retouche{chrono.retouches > 1 ? 's' : ''}{t.status === 'a_corriger' ? ' (en cours)' : ''}</Badge>}
           </div>
         )}
+
+        {waiting && <WaitingPanel t={t} now={now} canEdit={canEdit} onSave={(v) => act({ return_expected_on: v } as Partial<Task>)} />}
 
         {/* Étapes : reçue → travail terminé → vérification interne → transmise au client → clôturée */}
         <ol className="mt-5 grid grid-cols-5 gap-1.5" aria-label="Avancement">
@@ -133,6 +137,10 @@ export default function TaskDetail({ id }: { id: string }) {
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs text-slate-500">Échéance initiale</dt><dd className="font-medium">{fmtDate(t.due_initial, true)}</dd></div>
               <div><dt className="text-xs text-slate-500">Échéance révisée</dt><dd className="font-medium">{t.due_revised ? fmtDate(t.due_revised, true) : '—'}</dd></div>
+              {paused > 0 && <>
+                <div><dt className="text-xs text-slate-500">Temps en pause (attente de retour)</dt><dd className="font-medium">{fmtRemaining(paused * 1000)}{waiting && ' (en cours)'}</dd></div>
+                <div><dt className="text-xs text-slate-500">Échéance à tenir</dt><dd className="font-medium">{waiting ? 'En pause' : fmtDate(due, true)}</dd></div>
+              </>}
               {t.due_change_reason && <div className="col-span-2"><dt className="text-xs text-slate-500">Motif de la modification</dt><dd>{t.due_change_reason}</dd></div>}
               <div className="col-span-2"><dt className="text-xs text-slate-500">Urgence</dt>
                 <dd>{t.urgency ? (t.urgency === 'urgent' ? 'Urgente' : 'Non urgente') : sugg ? `Suggérée : ${sugg === 'urgent' ? 'urgente' : 'non urgente'} (échéance ≤ ${settings?.urgency_threshold_hours} h)` : 'À qualifier'}</dd></div>
@@ -182,6 +190,41 @@ export default function TaskDetail({ id }: { id: string }) {
 }
 
 /** Menu « Plus d’actions » : les actions rares restent accessibles sans encombrer l’en-tête. */
+/** Attente de retour (vérification interne ou client) : temps en pause, date de retour et relances. */
+function WaitingPanel({ t, now, canEdit, onSave }: { t: Task; now: Date; canEdit: boolean; onSave: (v: string | null) => void }) {
+  const [editing, setEditing] = useState(false)
+  const [v, setV] = useState(t.return_expected_on ?? '')
+  const today = localDateKey(now)
+  const due = deadline(t, now)
+  const left = due ? due.getTime() - now.getTime() : null
+  const overdue = !!t.return_expected_on && t.return_expected_on < today
+  const who = t.status === 'en_validation' ? 'la vérification interne' : 'le client'
+  return (
+    <div className="mt-4 space-y-2 rounded-lg border border-sky-100 bg-sky-50 p-3 text-sm text-sky-900">
+      <p className="flex items-start gap-2"><PauseCircle className="mt-0.5 size-4 shrink-0" />
+        <span>Temps en pause jusqu’au retour de {who}.{left !== null && <> Il restera <b>{left > 0 ? fmtRemaining(left) : 'aucun délai'}</b> avant l’échéance à la reprise.</>}</span></p>
+      {!editing ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-6">
+          {t.return_expected_on
+            ? <span className={cx(overdue && 'font-medium text-rose-700')}><BellRing className="mr-1 inline size-3.5" />Retour attendu le {fmtDate(t.return_expected_on)}{overdue ? ' : relance tous les 2 jours' : t.return_expected_on === today ? ' : relance aujourd’hui' : ''}</span>
+            : <span className="text-sky-800">Aucune date de retour : pas de relance.</span>}
+          {canEdit && <button type="button" className="min-h-9 font-medium text-brand-700 underline" onClick={() => { setV(t.return_expected_on ?? ''); setEditing(true) }}>{t.return_expected_on ? 'Modifier' : 'Fixer la date de retour'}</button>}
+        </div>
+      ) : (
+        <form className="flex flex-wrap items-end gap-2 pl-6" onSubmit={(e) => { e.preventDefault(); onSave(v || null); setEditing(false) }}>
+          <label className="text-xs text-slate-600">Date de retour attendue
+            <input type="date" className="input mt-1 block" min={today} value={v} onChange={(e) => setV(e.target.value)} autoFocus />
+          </label>
+          <Button kind="primary" disabled={!v}>Enregistrer</Button>
+          {t.return_expected_on && <Button type="button" onClick={() => { onSave(null); setEditing(false) }}>Retirer</Button>}
+          <Button type="button" kind="ghost" onClick={() => setEditing(false)}>Annuler</Button>
+          <p className="w-full text-xs text-slate-600">Vous recevrez une relance ce jour-là, puis tous les 2 jours tant que le retour n’a pas eu lieu.</p>
+        </form>
+      )}
+    </div>
+  )
+}
+
 function MoreActions({ items }: { items: (false | { label: string; run: () => unknown; danger?: boolean })[] }) {
   const list = items.filter(Boolean) as { label: string; run: () => unknown; danger?: boolean }[]
   const [open, setOpen] = useState(false)

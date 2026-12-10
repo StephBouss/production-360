@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyFromAnswers, scoreLevel, globalScore, computeStats, weeklyPeriod, stageTimes, sumStageTimes, fmtChrono, workingSeconds, isWorkingNow, taskEarnings, projectFamily, projectEarnings, unallocated } from '../src/lib/metrics'
+import { classifyFromAnswers, scoreLevel, globalScore, computeStats, weeklyPeriod, stageTimes, sumStageTimes, fmtChrono, workingSeconds, isWorkingNow, taskEarnings, projectFamily, projectEarnings, unallocated, deadline, isLate, pausedSeconds, fmtRemaining } from '../src/lib/metrics'
 import { easter, gabonHolidays } from '../src/lib/holidays'
 
 describe('classement automatique par questions', () => {
@@ -64,7 +64,7 @@ describe('stageTimes', () => {
       { kind: 'bloquee', at: '2026-12-01T10:00:00Z', data: {} },
     ])
     expect(r.minutes).toEqual({ reception: 60, production: 180, verification: 90, retouche: 60, client: 330, pause: 0 })
-    expect(r.total).toBe(720)
+    expect(r.total).toBe(300) // 720 min moins 90 de vérification et 330 chez le client (temps en pause)
     expect(r.retouches).toBe(1)
     expect(r.closed).toBe(true)
     expect(r.current).toBeNull()
@@ -93,7 +93,7 @@ describe('chronomètres', () => {
     const g = sumStageTimes([a, b])
     expect(g.seconds.production).toBe(3600)
     expect(g.seconds.verification).toBe(1800)
-    expect(g.totalSeconds).toBe(5400)
+    expect(g.totalSeconds).toBe(3600) // la vérification interne est en pause
     expect(g.running).toBe(1)
   })
 })
@@ -166,5 +166,28 @@ describe('facturation des tâches et campagnes', () => {
   it('reste à attribuer sur un document', () => {
     expect(unallocated(inv[0], links, 'invoice')).toBe(200000)
     expect(unallocated(quo[0], links, 'quote')).toBe(500000)
+  })
+})
+
+describe('pause pendant l’attente de retour', () => {
+  const base = { id: 'x', title: 'T', assignee_id: null, due_revised: null, urgency: null, importance: null, points: null, estimate_minutes: null,
+    blocked: false, delay_cause: null, submitted_at: null, work_done_at: null, internal_validated_at: null, delivered_at: null }
+  const now = new Date('2026-12-10T12:00:00Z')
+  it('une tâche en vérification ou chez le client n’est jamais en retard', () => {
+    const t = { ...base, status: 'en_validation' as const, due_initial: '2026-12-09T12:00:00Z', paused_since: '2026-12-08T12:00:00Z' }
+    expect(isLate(t, now)).toBe(false)
+    expect(isLate({ ...t, status: 'en_attente_client' }, now)).toBe(false)
+  })
+  it('au retour, l’échéance est repoussée du temps de pause', () => {
+    const t = { ...base, status: 'a_corriger' as const, due_initial: '2026-12-09T12:00:00Z', paused_seconds: 2 * 86400 }
+    expect(deadline(t, now)!.toISOString()).toBe('2026-12-11T12:00:00.000Z')
+    expect(isLate(t, now)).toBe(false)
+    expect(isLate({ ...t, paused_seconds: 3600 }, now)).toBe(true)
+  })
+  it('la pause en cours s’ajoute aux pauses terminées', () => {
+    expect(pausedSeconds({ paused_seconds: 60, paused_since: '2026-12-10T11:00:00Z' }, now)).toBe(3660)
+    expect(fmtRemaining(26 * 3600_000)).toBe('1 j 2 h')
+    expect(fmtRemaining(5 * 3600_000 + 20 * 60_000)).toBe('5 h 20')
+    expect(fmtRemaining(12 * 60_000)).toBe('12 min')
   })
 })

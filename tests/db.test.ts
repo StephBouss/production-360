@@ -36,7 +36,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on sequences to authenticated;
   `)
   for (const f of readdirSync(MIG).sort()) {
-    if (f.includes('storage')) continue // spécifique Supabase (storage, pg_cron)
+    if (f.includes('storage') || f.includes('cron')) continue // spécifique Supabase (storage, pg_cron, pg_net)
     await db.exec(readFileSync(join(MIG, f), 'utf8'))
   }
   // Comptes : le premier inscrit devient admin
@@ -337,5 +337,73 @@ describe('client de la tâche', () => {
     expect((await sys(`select client_id from tasks where id = $1`, [t.id]))[0].client_id).toBe(b.id)
     const row = (await sys(`select task_row(t) as r from tasks t where id = $1`, [t.id]))[0].r
     expect(row.client).toBe('Client V')
+  })
+})
+
+describe('pause pendant la validation et relances', () => {
+  let id: string
+  it('le temps se met en pause en vérification et reprend au retour', async () => {
+    const [t] = await as(MANAGER, `insert into tasks (title, status, assignee_id) values ('Affiche pause', 'en_cours', $1) returning id, paused_since`, [ALICE])
+    id = t.id
+    expect(t.paused_since).toBeNull()
+    await as(MANAGER, `update tasks set status = 'en_validation' where id = $1`, [id])
+    const [p] = await sys(`select paused_since, paused_seconds from tasks where id = $1`, [id])
+    expect(p.paused_since).not.toBeNull()
+    // on simule 1 h de pause
+    await sys(`alter table tasks disable trigger tasks_pause`)
+    await sys(`update tasks set paused_since = now() - interval '1 hour' where id = $1`, [id])
+    await sys(`alter table tasks enable trigger tasks_pause`)
+    await as(MANAGER, `update tasks set status = 'a_corriger', return_cause = 'production' where id = $1`, [id])
+    const [r] = await sys(`select paused_since, paused_seconds from tasks where id = $1`, [id])
+    expect(r.paused_since).toBeNull()
+    expect(Number(r.paused_seconds)).toBeGreaterThanOrEqual(3600)
+    expect(Number(r.paused_seconds)).toBeLessThan(3700)
+  })
+  it('les compteurs de pause ne se modifient pas à la main', async () => {
+    await as(MANAGER, `update tasks set paused_seconds = 0, paused_since = now() where id = $1`, [id])
+    const [r] = await sys(`select paused_since, paused_seconds from tasks where id = $1`, [id])
+    expect(r.paused_since).toBeNull()
+    expect(Number(r.paused_seconds)).toBeGreaterThanOrEqual(3600)
+  })
+  it('la date de retour n’existe que pendant l’attente', async () => {
+    await as(MANAGER, `update tasks set return_expected_on = '2026-12-15' where id = $1`, [id])
+    expect((await sys(`select return_expected_on from tasks where id = $1`, [id]))[0].return_expected_on).toBeNull()
+    await as(ALICE, `update tasks set status = 'en_validation' where id = $1`, [id])
+    await as(MANAGER, `update tasks set status = 'en_attente_client', internal_validated_at = now() where id = $1`, [id])
+    await as(MANAGER, `update tasks set return_expected_on = '2026-12-15' where id = $1`, [id])
+    const [r] = await sys(`select return_expected_on, return_set_by from tasks where id = $1`, [id])
+    expect(r.return_set_by).toBe(MANAGER)
+  })
+  it('relance le jour du retour puis tous les 2 jours, sans doublon, à partir de 8 h', async () => {
+    const run = async (at: string) => (await sys(`select run_return_reminders($1) n`, [at]))[0].n
+    expect(await run('2026-12-15 06:30+00')).toBe(0) // 7 h 30 à Libreville
+    expect(await run('2026-12-15 08:00+00')).toBe(1)
+    expect(await run('2026-12-15 15:00+00')).toBe(0)
+    expect(await run('2026-12-16 08:00+00')).toBe(0)
+    expect(await run('2026-12-17 08:00+00')).toBe(1)
+    expect(await run('2026-12-19 08:00+00')).toBe(1)
+    const n = await sys(`select profile_id, body from notifications where task_id = $1 order by due_on`, [id])
+    expect(n).toHaveLength(3)
+    expect(n.every((x) => x.profile_id === MANAGER)).toBe(true)
+    expect(n[0].body).toMatch(/aujourd'hui/)
+    expect(n[2].body).toMatch(/4 jours de retard/)
+  })
+  it('chacun ne voit et ne marque que ses relances', async () => {
+    expect(await as(ALICE, `select * from notifications`)).toHaveLength(0)
+    const mine = await as(MANAGER, `select id from notifications`)
+    expect(mine.length).toBe(3)
+    await as(MANAGER, `update notifications set read_at = now() where id = $1`, [mine[0].id])
+    await expect(as(MANAGER, `update notifications set title = 'x' where id = $1`, [mine[0].id])).rejects.toThrow(/permission/)
+    await expect(as(MANAGER, `insert into notifications (profile_id, title) values ($1, 'x')`, [MANAGER])).rejects.toThrow(/permission/)
+  })
+  it('le retour du client arrête les relances', async () => {
+    await as(MANAGER, `update tasks set status = 'a_corriger', return_cause = 'client' where id = $1`, [id])
+    expect((await sys(`select return_expected_on from tasks where id = $1`, [id]))[0].return_expected_on).toBeNull()
+    expect(await sys(`select run_return_reminders('2026-12-21 08:00+00') n`)).toEqual([{ n: 0 }])
+  })
+  it('abonnements : chacun gère les siens', async () => {
+    await as(ALICE, `insert into push_subscriptions (endpoint, p256dh, auth) values ('https://push.example/a', 'k', 's')`)
+    expect(await as(BOB, `select * from push_subscriptions`)).toHaveLength(0)
+    await expect(as(BOB, `insert into push_subscriptions (profile_id, endpoint, p256dh, auth) values ($1, 'https://push.example/b', 'k', 's')`, [ALICE])).rejects.toThrow(/row-level security/)
   })
 })

@@ -22,6 +22,7 @@ export interface Task extends TaskLike {
   delivery_proof: string | null; return_cause: DelayCause | null
   recurrence: 'aucune' | 'quotidienne' | 'hebdomadaire' | 'mensuelle'; created_at: string; updated_at: string
   provider_id?: string | null
+  return_expected_on: string | null; return_set_by: string | null
 }
 export interface Client { id: string; name: string; contact: string | null; is_internal: boolean }
 export interface Project {

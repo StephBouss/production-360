@@ -9,3 +9,21 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(e.request).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return res; })
     .catch(() => caches.match(e.request).then((r) => r || caches.match('/index.html'))));
 });
+
+// Relances : notification du téléphone envoyée par la fonction « send-push ».
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Production 360', {
+    body: d.body || '', icon: '/icon.svg', badge: '/icon.svg', tag: d.tag, data: { url: d.url || '/' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || '/', self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const win = list.find((c) => c.url.startsWith(self.location.origin));
+    if (win) { win.navigate(url); return win.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});
