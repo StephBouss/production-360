@@ -3,11 +3,12 @@ import { ArrowLeft, CheckCircle2, Clock, Link2, Lock, MoreHorizontal, Paperclip,
 import { supabase, q } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
 import { useSession, nameOf } from '../lib/session'
-import { fetchRefs, fetchTasks, projectLabel, updateTask, isoToLocalInput, localInputToIso } from '../lib/api'
+import { fetchRefs, fetchTasks, projectLabel, taskOrigin, updateTask, isoToLocalInput, localInputToIso } from '../lib/api'
 import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, type DelayCause } from '../lib/metrics'
 import type { Task } from '../lib/types'
 import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate, fmtMin } from '../components/ui'
 import { QualifySection, StageChronos } from '../components/TaskBits'
+import { DescriptionField, DictateInput } from '../components/Dictation'
 import { TaskBillingSection } from '../components/Billing'
 
 async function loadAll(id: string) {
@@ -59,13 +60,14 @@ export default function TaskDetail({ id }: { id: string }) {
           <div className="min-w-0">
             <h1 className="text-xl font-semibold leading-tight text-slate-900 md:text-2xl">{t.title}</h1>
             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
-              <span>{projectLabel(refs.data, t.project_id) ?? (t.is_internal ? 'Travail interne' : 'Sans projet')}</span>
+              <span>{taskOrigin(refs.data, t)}</span>
               <span>{nameOf(profiles, t.assignee_id)}</span>
               {due && <span>Échéance {fmtDate(due, true)}</span>}
             </div>
           </div>
           <div className="flex items-center gap-1.5"><QuadrantBadge q={quadrant(t, now, settings?.urgency_threshold_hours)} /><StatusBadge s={t.status} /></div>
         </div>
+        {t.brief && <p className="mt-3 max-w-prose whitespace-pre-line text-sm leading-relaxed text-slate-700">{t.brief}</p>}
         {(t.blocked || chrono.retouches > 0 || t.status === 'a_corriger') && (
           <div className="mt-3 flex flex-wrap gap-1.5 text-sm">
             {t.blocked && <Badge tone="rose"><Lock className="size-3" />Bloquée{t.waiting_on ? `, en attente de ${t.waiting_on}` : ''}</Badge>}
@@ -228,10 +230,19 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
   return (
     <Section title="Fiche" collapsible defaultOpen={false}>
       <fieldset disabled={dis} className="grid gap-3 md:grid-cols-2">
-        <Field label="Titre"><input className="input" value={f.title ?? ''} onChange={set('title')} /></Field>
-        <Field label="Projet">
+        <DictateInput label="Titre" value={f.title ?? ''} onChange={(v) => setF({ ...f, title: v })} />
+        <Field label="Client">
+          <select className="input" value={f.client_id ?? ''} onChange={(e) => {
+            const client_id = e.target.value || null
+            const keep = refs?.projects.find((p: any) => p.id === f.project_id)?.client_id === client_id
+            setF({ ...f, client_id, ...(keep ? {} : { project_id: null, service_line_id: null, deliverable_id: null }) })
+          }}>
+            <option value="">— Aucun —</option>{refs?.clients.map((c: any) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}
+          </select>
+        </Field>
+        <Field label="Projet ou campagne (facultatif)" hint="Utile pour rattacher la tâche à une prestation facturée.">
           <select className="input" value={f.project_id ?? ''} onChange={(e) => setF({ ...f, project_id: e.target.value || null, service_line_id: null, deliverable_id: null })}>
-            <option value="">— Aucun —</option>{refs?.projects.map((p: any) => <option key={p.id} value={p.id}>{projectLabel(refs, p.id)}</option>)}
+            <option value="">— Aucun —</option>{refs?.projects.filter((p: any) => !f.client_id || p.client_id === f.client_id).map((p: any) => <option key={p.id} value={p.id}>{projectLabel(refs, p.id)}</option>)}
           </select>
         </Field>
         <Field label="Prestation associée">
@@ -281,7 +292,7 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
           </select>
         </Field>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-brand-500" checked={!!f.is_internal} onChange={set('is_internal')} />Travail interne (non facturable, mais mesuré)</label>
-        <div className="md:col-span-2"><Field label="Brief"><textarea className="input min-h-28" value={f.brief ?? ''} onChange={set('brief')} /></Field></div>
+        <div className="md:col-span-2"><DescriptionField value={f.brief ?? ''} onChange={(v) => setF({ ...f, brief: v || null })} /></div>
       </fieldset>
       <div>
         <span className="label">Contributeurs</span>
@@ -294,8 +305,8 @@ function DetailsForm({ t, canEdit, refs, onSave, contributors, reload }: any) {
         </div>
       </div>
       {canEdit && <Button kind="primary" onClick={() => {
-        const { title, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes, points, urgency, importance, recurrence, is_internal, brief } = f
-        onSave({ title, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes: estimate_minutes === null ? null : +estimate_minutes, points: points === null ? null : +points, urgency, importance, recurrence, is_internal, brief, ...(canProvider ? { provider_id: f.provider_id ?? null } : {}) })
+        const { title, client_id, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes, points, urgency, importance, recurrence, is_internal, brief } = f
+        onSave({ title, client_id, project_id, service_line_id, deliverable_id, requester, received_at, assignee_id, estimate_minutes: estimate_minutes === null ? null : +estimate_minutes, points: points === null ? null : +points, urgency, importance, recurrence, is_internal, brief, ...(canProvider ? { provider_id: f.provider_id ?? null } : {}) })
       }}>Enregistrer la fiche</Button>}
     </Section>
   )

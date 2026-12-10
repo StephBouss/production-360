@@ -7,7 +7,8 @@ import {
   type Answer, type QualifAnswers, type TaskLike, stageTimes, sumStageTimes, fmtChrono, STAGE_LABEL, type Stage, type StatusEvent, type TaskStatus, type WorkHours, isWorkingNow,
 } from '../lib/metrics'
 import { isGabonHoliday } from '../lib/holidays'
-import { fetchTasks, projectLabel, localInputToIso, type Refs } from '../lib/api'
+import { DescriptionField, DictateInput } from './Dictation'
+import { fetchTasks, projectLabel, taskOrigin, localInputToIso, type Refs } from '../lib/api'
 import type { Task } from '../lib/types'
 import { Badge, Button, ErrorBox, Field, Info, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate } from './ui'
 
@@ -21,7 +22,7 @@ export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | n
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-medium leading-snug text-slate-900">{t.title}</div>
-          {!compact && <div className="truncate text-xs text-slate-500">{projectLabel(refs, t.project_id) ?? (t.is_internal ? 'Travail interne' : 'Sans projet')}</div>}
+          {!compact && <div className="truncate text-xs text-slate-500">{taskOrigin(refs, t)}</div>}
         </div>
         <StatusBadge s={t.status} />
       </div>
@@ -99,11 +100,12 @@ export function QualifySection({ t, canEdit, onApply }: { t: Task; canEdit: bool
   )
 }
 
-/** Création rapide : titre, projet, personne, échéance, puis questions qui classent la tâche (Eisenhower). */
+/** Création rapide : titre, client, description, personne, échéance, puis questions qui classent la tâche (Eisenhower). */
 export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }: { open: boolean; onClose: () => void; refs: Refs | null; onCreated: (t: Task) => void; defaultProjectId?: string }) {
   const { profiles, profile, isManager, settings } = useSession()
   const th = settings?.urgency_threshold_hours ?? 48
-  const [f, setF] = useState({ title: '', project_id: defaultProjectId ?? '', assignee_id: profile?.id ?? '', due: '', urgency: '', importance: '' })
+  const fromProject = defaultProjectId ? refs?.projects.find((p) => p.id === defaultProjectId) : undefined
+  const [f, setF] = useState({ title: '', client_id: fromProject?.client_id ?? '', brief: '', assignee_id: profile?.id ?? '', due: '', urgency: '', importance: '' })
   const [answers, setAnswers] = useState<QualifAnswers>({})
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ task: Task; prios: ReturnType<typeof topPriorities> } | null>(null)
@@ -116,14 +118,15 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
   const preview = quadrant({ due_initial: localInputToIso(f.due), due_revised: null, urgency, importance } as TaskLike, new Date(), th)
   const sugg = f.due ? suggestUrgency({ due_initial: localInputToIso(f.due), due_revised: null }, new Date(), th) : null
 
-  function reset() { setF({ ...f, title: '', due: '', urgency: '', importance: '' }); setAnswers({}); setDone(null); setError(null) }
+  function reset() { setF({ ...f, title: '', brief: '', due: '', urgency: '', importance: '' }); setAnswers({}); setDone(null); setError(null) }
   function close() { reset(); onClose() }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(null)
     try {
       const t = await q(supabase.from('tasks').insert({
-        title: f.title.trim(), project_id: f.project_id || null, assignee_id: f.assignee_id || null,
+        title: f.title.trim(), client_id: fromProject?.client_id ?? (f.client_id || null), project_id: defaultProjectId ?? null, brief: f.brief.trim() || null,
+        assignee_id: f.assignee_id || null,
         due_initial: localInputToIso(f.due), urgency, importance,
         status: f.due ? 'a_faire' : 'a_planifier',
       }).select().single()) as Task
@@ -174,13 +177,14 @@ export function QuickCreate({ open, onClose, refs, onCreated, defaultProjectId }
   return (
     <Sheet open={open} onClose={close} title="Nouvelle tâche">
       <form onSubmit={submit} className="space-y-3">
-        <Field label="Titre *"><input className="input" autoFocus required value={f.title} onChange={set('title')} placeholder="Ex. Déclinaisons affiche 4x3" /></Field>
-        <Field label="Projet">
-          <select className="input" value={f.project_id} onChange={set('project_id')}>
-            <option value="">— Aucun / interne —</option>
-            {refs?.projects.filter((p) => !p.archived).map((p) => <option key={p.id} value={p.id}>{projectLabel(refs, p.id)}</option>)}
+        <DictateInput label="Titre *" autoFocus required value={f.title} onChange={(v) => setF({ ...f, title: v })} placeholder="Ex. Déclinaisons affiche 4x3" />
+        <Field label="Client *" hint={fromProject ? `Tâche rattachée à : ${projectLabel(refs, fromProject.id)}` : undefined}>
+          <select className="input" required value={fromProject?.client_id ?? f.client_id} onChange={set('client_id')} disabled={!!fromProject}>
+            <option value="" disabled>Choisir le client</option>
+            {refs?.clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}
           </select>
         </Field>
+        <DescriptionField value={f.brief} onChange={(v) => setF({ ...f, brief: v })} placeholder="Ce qu’il faut produire, pour qui, les contraintes…" />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Personne affectée">
             <select className="input" value={f.assignee_id} onChange={set('assignee_id')}>

@@ -321,3 +321,21 @@ describe('membres et prestataires', () => {
     expect((await sys(`select provider_id from tasks where id = $1`, [task]))[0].provider_id).toBeNull()
   })
 })
+
+describe('client de la tâche', () => {
+  it('une tâche se crée avec un client seul, sans projet', async () => {
+    const [c] = await as(ADMIN, `insert into clients (name) values ('Client T') returning id`)
+    const [t] = await as(MANAGER, `insert into tasks (title, client_id, brief, assignee_id) values ('Bannière web', $1, 'Format 728x90', $2) returning client_id, project_id`, [c.id, ALICE])
+    expect(t).toEqual({ client_id: c.id, project_id: null })
+  })
+  it('rattachée à un projet, la tâche prend le client du projet', async () => {
+    const [a] = await as(ADMIN, `insert into clients (name) values ('Client U') returning id`)
+    const [b] = await as(ADMIN, `insert into clients (name) values ('Client V') returning id`)
+    const [p] = await as(MANAGER, `insert into projects (client_id, name) values ($1, 'Projet V') returning id`, [b.id])
+    const [t] = await as(MANAGER, `insert into tasks (title, client_id) values ('Flyer', $1) returning id`, [a.id])
+    await as(MANAGER, `update tasks set project_id = $1 where id = $2`, [p.id, t.id])
+    expect((await sys(`select client_id from tasks where id = $1`, [t.id]))[0].client_id).toBe(b.id)
+    const row = (await sys(`select task_row(t) as r from tasks t where id = $1`, [t.id]))[0].r
+    expect(row.client).toBe('Client V')
+  })
+})

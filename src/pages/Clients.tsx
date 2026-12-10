@@ -6,6 +6,7 @@ import { useAsync } from '../lib/useAsync'
 import { fetchRefs, fetchTasks, type Refs } from '../lib/api'
 import { go } from '../lib/router'
 import Providers from '../components/Providers'
+import { DescriptionField, DictateInput } from '../components/Dictation'
 import { formatXAF, formatRatio, splitContribution, checkDeliverableAllocation, clientKpis, type ClientKpiInput } from '../lib/metrics'
 import type { Deliverable, ServiceLine } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from '../components/ui'
@@ -236,17 +237,19 @@ function ClientForm({ onDone }: { onDone: () => void }) {
 }
 
 function ProjectForm({ r, onDone }: { r: Refs; onDone: (id: string) => void }) {
-  const [client, setClient] = useState(r.clients[0]?.id ?? ''); const [name, setName] = useState(''); const [ref, setRef] = useState('')
+  const [client, setClient] = useState(''); const [name, setName] = useState(''); const [ref, setRef] = useState(''); const [desc, setDesc] = useState('')
   const s = useSubmit((x) => onDone(x?.id))
   return (
     <div className="space-y-3">
-      <Field label="Client"><select className="input" value={client} onChange={(e) => setClient(e.target.value)}>
-        {r.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-      <Field label="Nom du projet"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <Field label="Client *"><select className="input" required value={client} onChange={(e) => setClient(e.target.value)}>
+        <option value="" disabled>Choisir le client</option>
+        {r.clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}</select></Field>
+      <DictateInput label="Nom du projet *" value={name} onChange={setName} />
       <Field label="Référence (devis, bon de commande…)"><input className="input" value={ref} onChange={(e) => setRef(e.target.value)} /></Field>
+      <DescriptionField value={desc} onChange={setDesc} placeholder="Ce qu’il faut livrer, pour qui, les contraintes…" />
       {s.err && <ErrorBox error={s.err} />}
       <Button kind="primary" className="w-full" disabled={s.busy || !name.trim() || !client}
-        onClick={() => s.run(() => q(supabase.from('projects').insert({ client_id: client, name: name.trim(), reference: ref || null }).select().single()))}>Créer</Button>
+        onClick={() => s.run(() => q(supabase.from('projects').insert({ client_id: client, name: name.trim(), reference: ref || null, description: desc.trim() || null }).select().single()))}>Créer</Button>
     </div>
   )
 }

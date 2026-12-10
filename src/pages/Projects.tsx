@@ -4,11 +4,12 @@ import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
 import { go } from '../lib/router'
-import { fetchBilling, fetchRefs, fetchStatusEvents, fetchTasks, projectLabel, type Billing, type Refs } from '../lib/api'
+import { fetchBilling, fetchRefs, fetchStatusEvents, fetchTasks, projectLabel, taskOrigin, type Billing, type Refs } from '../lib/api'
 import { OPEN_STATUSES, formatXAF, isLate, projectEarnings, projectFamily } from '../lib/metrics'
 import type { Project, Task } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, cx, fmtDate } from '../components/ui'
 import { GlobalChronos, QuickCreate, TaskCard, taskMatches } from '../components/TaskBits'
+import { DescriptionField, DictateInput } from '../components/Dictation'
 import { DocForm, DocPdf, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
 
 const KIND_LABEL = { projet: 'Projet', campagne: 'Campagne' } as const
@@ -274,7 +275,7 @@ function ProjectEditForm({ refs, kind: initialKind, project, parentId, onDone }:
   const parentInit = project?.parent_id ?? parentId ?? ''
   const [f, setF] = useState({
     kind: project?.kind ?? initialKind,
-    client_id: project?.client_id ?? refs.projects.find((x) => x.id === parentInit)?.client_id ?? refs.clients[0]?.id ?? '',
+    client_id: project?.client_id ?? refs.projects.find((x) => x.id === parentInit)?.client_id ?? '',
     parent_id: parentInit, name: project?.name ?? '', reference: project?.reference ?? '',
     start_on: project?.start_on ?? '', end_on: project?.end_on ?? '', description: project?.description ?? '',
   })
@@ -285,19 +286,20 @@ function ProjectEditForm({ refs, kind: initialKind, project, parentId, onDone }:
     <div className="space-y-3">
       <Segmented value={f.kind} onChange={(k) => setF({ ...f, kind: k, parent_id: k === 'campagne' ? '' : f.parent_id })}
         options={[{ value: 'projet', label: 'Projet' }, { value: 'campagne', label: 'Campagne' }]} />
-      <Field label="Client"><select className="input" value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value, parent_id: '' })}>
-        {refs.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+      <Field label="Client *"><select className="input" required value={f.client_id} onChange={(e) => setF({ ...f, client_id: e.target.value, parent_id: '' })}>
+        <option value="" disabled>Choisir le client</option>
+        {refs.clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}</select></Field>
       {f.kind === 'projet' && (
         <Field label="Campagne (facultatif)"><select className="input" value={f.parent_id} onChange={set('parent_id')}>
           <option value="">— Aucune —</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       )}
-      <Field label="Nom *"><input className="input" value={f.name} onChange={set('name')} placeholder={f.kind === 'campagne' ? 'Ex. Campagne fêtes de fin d’année' : 'Ex. Spot TV 30 s'} /></Field>
+      <DictateInput label="Nom *" value={f.name} onChange={(v) => setF({ ...f, name: v })} placeholder={f.kind === 'campagne' ? 'Ex. Campagne fêtes de fin d’année' : 'Ex. Spot TV 30 s'} />
       <Field label="Référence (devis, bon de commande…)"><input className="input" value={f.reference} onChange={set('reference')} /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Début"><input type="date" className="input" value={f.start_on} onChange={set('start_on')} /></Field>
         <Field label="Fin"><input type="date" className="input" value={f.end_on} onChange={set('end_on')} /></Field>
       </div>
-      <Field label="Description"><textarea className="input min-h-20" value={f.description} onChange={set('description')} /></Field>
+      <DescriptionField value={f.description} onChange={(v) => setF({ ...f, description: v })} placeholder={f.kind === 'campagne' ? 'Objectif de la campagne, cible, supports prévus…' : 'Ce qu’il faut livrer, pour qui, les contraintes…'} />
       {err && <ErrorBox error={err} />}
       <Button kind="primary" className="w-full" disabled={busy || !f.name.trim() || !f.client_id} onClick={async () => {
         setBusy(true); setErr(null)
@@ -335,7 +337,7 @@ function AddTasks({ refs, tasks, family, target, onDone }: { refs: Refs; tasks: 
             <li key={t.id}><label className={cx('flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm', sel.has(t.id) && 'bg-brand-50')}>
               <input type="checkbox" checked={sel.has(t.id)} onChange={() => toggle(t.id)} />
               <span className="min-w-0 flex-1"><span className="block truncate font-medium">{t.title}</span>
-                <span className="block truncate text-xs text-slate-500">{projectLabel(refs, t.project_id) ?? 'Sans projet'}</span></span>
+                <span className="block truncate text-xs text-slate-500">{taskOrigin(refs, t)}</span></span>
             </label></li>
           ))}
         </ul>

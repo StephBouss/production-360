@@ -15,7 +15,7 @@ export interface Settings {
   lunch_start: number | null; lunch_end: number | null // pause déjeuner (null = aucune)
 }
 export interface Task extends TaskLike {
-  project_id: string | null; service_line_id: string | null; deliverable_id: string | null
+  client_id: string | null; project_id: string | null; service_line_id: string | null; deliverable_id: string | null
   requester: string | null; received_at: string; brief: string | null; created_by: string | null
   due_change_reason: string | null; blocked_reason: string | null; waiting_on: string | null
   is_internal: boolean; internal_validated_by: string | null; delivered_by: string | null

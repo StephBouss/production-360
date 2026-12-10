@@ -16,6 +16,10 @@ export async function fetchRefs(): Promise<Refs> {
   ])
   return { clients, projects, lines, types, deliverables } as Refs
 }
+/** Client et, s'il y en a un, projet ou campagne de la tâche. */
+export const taskOrigin = (r: Refs | null, t: { project_id: string | null; client_id?: string | null; is_internal?: boolean }) =>
+  projectLabel(r, t.project_id) ?? r?.clients.find((c) => c.id === t.client_id)?.name ?? (t.is_internal ? 'Travail interne' : 'Sans client')
+
 export const projectLabel = (r: Refs | null, id: string | null) => {
   if (!r || !id) return null
   const p = r.projects.find((x) => x.id === id)

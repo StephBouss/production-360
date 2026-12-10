@@ -3,7 +3,7 @@ import { Mail, MapPin, Phone, Plus, Search, Star } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, fetchTasks, projectLabel } from '../lib/api'
+import { fetchRefs, fetchTasks, projectLabel, taskOrigin } from '../lib/api'
 import { formatXAF, localDateKey, providerStats, OPEN_STATUSES, STATUS_LABEL, type ProviderCost } from '../lib/metrics'
 import type { Provider, RateUnit } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from './ui'
@@ -152,7 +152,7 @@ function ProviderDetail({ p, canEdit, costs, tasks, refs, today, stats, onEdit, 
             <li key={t.id}><a href={`#/taches/${t.id}`} className="flex flex-wrap items-center gap-2 py-2 hover:text-brand-600">
               <span className="font-medium">{t.title}</span>
               <Badge tone={OPEN_STATUSES.includes(t.status) ? 'sky' : 'slate'}>{STATUS_LABEL[t.status as keyof typeof STATUS_LABEL]}</Badge>
-              <span className="text-xs text-slate-500">{projectLabel(refs, t.project_id)}</span>
+              <span className="text-xs text-slate-500">{taskOrigin(refs, t)}</span>
             </a></li>))}</ul>
         )}
       </Section>
