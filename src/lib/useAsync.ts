@@ -27,3 +27,27 @@ export function useOnline() {
   }, [])
   return on
 }
+
+/** Signale qu'une nouvelle version de l'application est en ligne (app restée ouverte, ex. sur téléphone). */
+export function useNewVersion() {
+  const [stale, setStale] = useState(false)
+  useEffect(() => {
+    if (!import.meta.env.PROD) return
+    const mine = (document.querySelector('script[type="module"][src*="/assets/"]') as HTMLScriptElement | null)?.getAttribute('src')
+    if (!mine) return
+    let last = 0
+    async function check() {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 60_000) return
+      last = Date.now()
+      try {
+        const html = await (await fetch('/index.html', { cache: 'no-store' })).text()
+        const live = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/)?.[1]
+        if (live && live !== mine) setStale(true)
+      } catch { /* hors connexion : on réessaiera */ }
+    }
+    const timer = setInterval(check, 15 * 60_000)
+    document.addEventListener('visibilitychange', check)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', check) }
+  }, [])
+  return stale
+}

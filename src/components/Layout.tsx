@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { Home, ListTodo, FolderKanban, Grid2x2, CalendarDays, FileBarChart, MoreHorizontal, Building2, Wallet, Users, Settings, LogOut, WifiOff, UserCircle } from 'lucide-react'
+import { Home, ListTodo, FolderKanban, Grid2x2, CalendarDays, FileBarChart, MoreHorizontal, Building2, Wallet, Users, Settings, LogOut, WifiOff, UserCircle, RefreshCw } from 'lucide-react'
 import { useSession } from '../lib/session'
-import { useOnline } from '../lib/useAsync'
+import { useNewVersion, useOnline } from '../lib/useAsync'
 import { supabase } from '../lib/supabase'
 import { cx } from './ui'
 
@@ -15,6 +15,7 @@ export const Logo = () => (
 export function Layout({ path, children }: { path: string; children: ReactNode }) {
   const { profile, settings, isManager, financeRead } = useSession()
   const online = useOnline()
+  const newVersion = useNewVersion()
   const is = (p: string) => (p === '/' ? path === '/' : path.startsWith(p))
   const main = [
     { href: '/', label: 'Accueil', icon: Home },
@@ -59,6 +60,12 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
         {!online && (
           <div role="status" className="no-print sticky top-0 z-40 flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
             <WifiOff className="size-4" /> Hors connexion. Les modifications seront possibles au retour du réseau.
+          </div>
+        )}
+        {newVersion && (
+          <div role="status" className="no-print sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-brand-100 bg-brand-50 px-4 py-2 text-sm text-brand-700">
+            <span className="flex items-center gap-2"><RefreshCw className="size-4 shrink-0" />Une nouvelle version de l’application est disponible.</span>
+            <button type="button" onClick={() => location.reload()} className="min-h-9 shrink-0 rounded-lg bg-brand-600 px-3 text-[13px] font-medium text-white hover:bg-brand-700">Mettre à jour</button>
           </div>
         )}
         {settings?.is_demo && (
