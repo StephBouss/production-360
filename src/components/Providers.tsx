@@ -9,6 +9,7 @@ import type { Provider, RateUnit } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from './ui'
 import { parseXaf } from '../pages/Clients'
 import { MovementForm } from '../pages/Finance'
+import { DictateTextarea } from './Dictation'
 
 export const RATE_UNIT: Record<RateUnit, string> = { heure: 'heure', jour: 'jour', forfait: 'forfait', unite: 'unité' }
 const fetchProviders = () => q(supabase.from('providers').select('*').order('name')) as Promise<Provider[]>
@@ -223,7 +224,7 @@ function ProviderForm({ p, onDone }: { p: Provider | null; onDone: (id?: string)
       </div>
       <Field label="Note de satisfaction"><select className="input" value={f.rating} onChange={set('rating')}>
         <option value="">Non notée</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{'★'.repeat(n)}{'☆'.repeat(5 - n)} ({n}/5)</option>)}</select></Field>
-      <Field label="Remarques"><textarea className="input min-h-16" value={f.note} onChange={set('note')} placeholder="Délais habituels, conditions de paiement…" /></Field>
+      <DictateTextarea label="Remarques" className="min-h-16" value={f.note} onChange={(v) => setF({ ...f, note: v })} placeholder="Délais habituels, conditions de paiement…" />
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={set('active')} /> Prestataire actif</label>
       {err && <ErrorBox error={err} />}
       <Button kind="primary" className="w-full" disabled={busy || !f.name.trim()} onClick={submit}>{p ? 'Enregistrer' : 'Créer le prestataire'}</Button>

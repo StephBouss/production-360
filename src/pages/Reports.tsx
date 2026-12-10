@@ -5,7 +5,8 @@ import { useSession, nameOf } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
 import { go } from '../lib/router'
 import { weeklyPeriod, monthlyPeriod } from '../lib/metrics'
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, fmtDate } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, Section, Segmented, Sheet, fmtDate } from '../components/ui'
+import { DictateTextarea } from '../components/Dictation'
 
 export interface ReportRow {
   id: string; kind: 'hebdo' | 'mensuel'; scope: 'equipe' | 'personnel'; profile_id: string | null
@@ -126,9 +127,10 @@ function GenerateSheet({ open, onClose, onDone, tz, dow, hour, mhour }:
         <Segmented value={kind} onChange={setKind} options={[{ value: 'hebdo', label: 'Hebdomadaire' }, { value: 'mensuel', label: 'Mensuel' }]} />
         <Segmented value={which} onChange={setWhich} options={[{ value: 'close', label: 'Dernière période close' }, { value: 'courante', label: 'Période en cours (provisoire)' }]} />
         <p className="text-sm text-slate-600">Période : <b>{label}</b></p>
-        <Field label="Motif (obligatoire)" hint="Si un rapport existe déjà, une nouvelle révision identifiable est créée ; l'ancienne est conservée.">
-          <textarea className="input min-h-20" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex. correction d'une date de livraison" />
-        </Field>
+        <div>
+          <DictateTextarea label="Motif (obligatoire)" value={note} onChange={setNote} placeholder="Ex. correction d'une date de livraison" />
+          <p className="mt-1 text-xs text-slate-500">Si un rapport existe déjà, une nouvelle révision identifiable est créée ; l'ancienne est conservée.</p>
+        </div>
         {err && <ErrorBox error={err} />}
         <Button kind="primary" className="w-full" disabled={busy || !note.trim()} onClick={submit}>{busy ? 'Génération…' : 'Générer'}</Button>
       </div>

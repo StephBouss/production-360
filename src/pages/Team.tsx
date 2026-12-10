@@ -9,6 +9,7 @@ import { workload, workloadLabel, formatXAF, localDateKey, objectiveProgress } f
 import type { Profile, Role } from '../lib/types'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Sheet, fmtDate, fmtMin } from '../components/ui'
 import { parseXaf } from './Clients'
+import { DictateTextarea } from '../components/Dictation'
 
 export const ROLE: Record<Role, string> = { admin: 'Direction / admin', manager: 'Responsable Production', member: 'Collaborateur', finance: 'Finance' }
 export const FIN = { none: 'Aucun', read: 'Lecture', write: 'Lecture + saisie' } as const
@@ -158,9 +159,9 @@ export function EvalForm({ p, today, onDone }: { p: Profile; today: string; onDo
         <Field label="Du"><input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label="Au"><input type="date" className="input" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
       </div>
-      <Field label="Points forts"><textarea className="input min-h-16" value={a} onChange={(e) => setA(e.target.value)} /></Field>
-      <Field label="Difficultés (contexte, causes)"><textarea className="input min-h-16" value={b} onChange={(e) => setB(e.target.value)} /></Field>
-      <Field label="Actions convenues"><textarea className="input min-h-16" value={c} onChange={(e) => setC(e.target.value)} /></Field>
+      <DictateTextarea label="Points forts" className="min-h-16" value={a} onChange={setA} />
+      <DictateTextarea label="Difficultés (contexte, causes)" className="min-h-16" value={b} onChange={setB} />
+      <DictateTextarea label="Actions convenues" className="min-h-16" value={c} onChange={setC} />
       <p className="text-xs text-slate-500">Les chiffres bruts restent visibles ; les retards dus au client, au brief, à une dépendance ou à une autre personne ne sont pas imputés.</p>
       {s.err && <ErrorBox error={s.err} />}
       <Button kind="primary" className="w-full" disabled={s.busy || !(a || b || c)} onClick={() => s.run(() => q(supabase.from('evaluations').insert({

@@ -28,7 +28,8 @@ export function useDictation(onText: (text: string) => void) {
   useEffect(() => () => rec.current?.abort(), [])
 
   function start() {
-    if (!Recognition || rec.current) return
+    if (rec.current) return
+    if (!Recognition) { setError('La dictée n’est pas disponible sur ce navigateur. Utilisez Chrome, Edge ou Safari, ou le micro du clavier de votre téléphone.'); return }
     const r = new Recognition()
     r.lang = 'fr-FR'; r.continuous = true; r.interimResults = true
     r.onresult = (e: any) => {
@@ -50,12 +51,11 @@ export function useDictation(onText: (text: string) => void) {
 }
 
 export function MicButton({ listening, onClick, label }: { listening: boolean; onClick: () => void; label: string }) {
-  if (!dictationSupported) return null
   return (
     <button type="button" onClick={onClick} aria-pressed={listening} aria-label={listening ? 'Arrêter la dictée' : label} title={listening ? 'Arrêter la dictée' : label}
-      className={cx('inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors',
-        listening ? 'border-red-200 bg-red-50 text-red-700' : 'border-line bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900')}>
-      {listening ? <><Square className="size-3.5 fill-current" /><span>Arrêter</span></> : <><Mic className="size-4" /><span className="max-sm:sr-only">Dicter</span></>}
+      className={cx('inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors',
+        listening ? 'border-red-200 bg-red-50 text-red-700' : 'border-brand-200 bg-brand-50 text-brand-700 hover:border-brand-300 hover:bg-brand-100')}>
+      {listening ? <><Square className="size-3.5 fill-current" /><span>Arrêter</span></> : <><Mic className="size-4" /><span>Dicter</span></>}
     </button>
   )
 }
@@ -105,7 +105,7 @@ export function DescriptionField({ label = 'Description', value, onChange, max =
     <div>
       <div className="mb-1 flex items-end justify-between gap-2">
         <label htmlFor={id} className="label mb-0">{label}</label>
-        <MicButton listening={d.listening} onClick={d.toggle} label="Dicter la description" />
+        <MicButton listening={d.listening} onClick={d.toggle} label={`Dicter : ${label.toLowerCase()}`} />
       </div>
       <textarea id={id} className="input min-h-24" value={value} placeholder={placeholder}
         onChange={(e) => onChange(limitWords(e.target.value, Math.max(max, countWords(value))))} />
@@ -117,6 +117,26 @@ export function DescriptionField({ label = 'Description', value, onChange, max =
         <span className={cx('shrink-0 tabular-nums', n >= max ? 'font-medium text-amber-700' : 'text-slate-500')}>{n} / {max} mots</span>
       </div>
       {n > max && <p className="mt-1 text-xs text-amber-700">Cette description dépasse {max} mots : raccourcissez-la si possible.</p>}
+    </div>
+  )
+}
+
+/** Zone de texte libre (motif, remarque…) à taper ou à dicter. */
+export function DictateTextarea({ label, value, onChange, required, placeholder, className = 'min-h-20' }:
+  { label: string; value: string; onChange: (v: string) => void; required?: boolean; placeholder?: string; className?: string }) {
+  const id = useId()
+  const latest = useRef(value)
+  latest.current = value
+  const d = useDictation((said) => onChange(appendDictation(latest.current, said)))
+  return (
+    <div>
+      <div className="mb-1 flex items-end justify-between gap-2">
+        <label htmlFor={id} className="label mb-0">{label}</label>
+        <MicButton listening={d.listening} onClick={d.toggle} label={`Dicter : ${label.replace(/\s*\*$/, '').toLowerCase()}`} />
+      </div>
+      <textarea id={id} className={cx('input', className)} value={value} required={required} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {d.listening && <Listening interim={d.interim} />}
+      {d.error && <p className="mt-1.5 text-xs text-red-700">{d.error}</p>}
     </div>
   )
 }

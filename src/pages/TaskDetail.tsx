@@ -8,7 +8,7 @@ import { CAUSE_LABEL, STATUS_LABEL, quadrant, stageTimes, suggestUrgency, type D
 import type { Task } from '../lib/types'
 import { Badge, Button, Card, ErrorBox, Field, Loading, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate, fmtMin } from '../components/ui'
 import { QualifySection, StageChronos } from '../components/TaskBits'
-import { DescriptionField, DictateInput } from '../components/Dictation'
+import { DescriptionField, DictateInput, DictateTextarea } from '../components/Dictation'
 import { TaskBillingSection } from '../components/Billing'
 
 async function loadAll(id: string) {
@@ -322,7 +322,7 @@ function ReviseForm({ t, onSubmit }: { t: Task; onSubmit: (due: string | null, r
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit(localInputToIso(due), reason, (cause || null) as any) }}>
       <Field label="Nouvelle échéance"><input className="input" type="datetime-local" required value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-      <Field label="Motif *"><textarea className="input" required value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      <DictateTextarea label="Motif *" required value={reason} onChange={setReason} />
       <Field label="Cause du décalage" hint="Un décalage non imputable à la production n’est pas compté contre l’exécutant (le brut reste conservé).">
         <select className="input" value={cause} onChange={(e) => setCause(e.target.value)}>
           <option value="">Non précisée</option>{Object.entries(CAUSE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -360,7 +360,7 @@ function BlockForm({ onSubmit }: { onSubmit: (reason: string, who: string) => vo
   const [r, setR] = useState(''), [w, setW] = useState('')
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSubmit(r, w) }}>
-      <Field label="Motif du blocage *"><textarea className="input" required value={r} onChange={(e) => setR(e.target.value)} /></Field>
+      <DictateTextarea label="Motif du blocage *" required value={r} onChange={setR} />
       <Field label="Action attendue de"><input className="input" value={w} onChange={(e) => setW(e.target.value)} placeholder="Ex. Client — validation du logo" /></Field>
       <Button kind="primary" className="w-full">Signaler</Button>
     </form>
