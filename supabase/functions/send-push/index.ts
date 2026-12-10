@@ -8,7 +8,9 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
 
 Deno.serve(async (req) => {
-  if (req.headers.get('authorization') !== `Bearer ${Deno.env.get('PUSH_SECRET')}`) return new Response('Non autorisé', { status: 401 })
+  const secret = Deno.env.get('PUSH_SECRET')
+  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return new Response('Non autorisé', { status: 401 })
+  if (!Deno.env.get('VAPID_PUBLIC_KEY') || !Deno.env.get('VAPID_PRIVATE_KEY')) return new Response('Clés VAPID manquantes', { status: 500 })
   const app = Deno.env.get('APP_URL') ?? 'https://production-360.vercel.app'
   webpush.setVapidDetails(app, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!)
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
