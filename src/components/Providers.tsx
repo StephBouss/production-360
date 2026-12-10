@@ -3,10 +3,10 @@ import { Mail, MapPin, Phone, Plus, Search, Star } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, fetchTasks, projectLabel, taskOrigin } from '../lib/api'
+import { fetchRefs, fetchTasks, projectLabel, removeRow, taskOrigin } from '../lib/api'
 import { formatXAF, localDateKey, providerStats, OPEN_STATUSES, STATUS_LABEL, type ProviderCost } from '../lib/metrics'
 import type { Provider, RateUnit } from '../lib/types'
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from './ui'
+import { Badge, Button, Card, DeleteButton, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from './ui'
 import { parseXaf } from '../pages/Clients'
 import { MovementForm } from '../pages/Finance'
 import { DictateTextarea } from './Dictation'
@@ -101,7 +101,8 @@ export default function Providers() {
       <Sheet open={!!current} onClose={() => setOpen(null)} title={current?.name ?? ''}>
         {current && <ProviderDetail p={current} canEdit={canEdit} costs={(costs.data ?? []).filter((c) => c.provider_id === current.id)}
           tasks={(tasks.data ?? []).filter((t) => t.provider_id === current.id)} refs={refs.data} today={today}
-          stats={stats[current.id]} onEdit={() => { setEdit(current); setOpen(null) }} onChange={() => { costs.reload(); providers.reload() }} />}
+          stats={stats[current.id]} onEdit={() => { setEdit(current); setOpen(null) }} onChange={() => { costs.reload(); providers.reload() }}
+          onRemoved={() => { setOpen(null); providers.reload(); costs.reload(); tasks.reload() }} />}
       </Sheet>
     </div>
   )
@@ -115,12 +116,19 @@ function Rating({ n }: { n: number }) {
   )
 }
 
-function ProviderDetail({ p, canEdit, costs, tasks, refs, today, stats, onEdit, onChange }: {
+function ProviderDetail({ p, canEdit, costs, tasks, refs, today, stats, onEdit, onChange, onRemoved }: {
   p: Provider; canEdit: boolean; costs: (ProviderCost & { id: string; label: string })[]; tasks: any[]; refs: any; today: string
-  stats?: ReturnType<typeof providerStats>; onEdit: () => void; onChange: () => void
+  stats?: ReturnType<typeof providerStats>; onEdit: () => void; onChange: () => void; onRemoved: () => void
 }) {
   const { financeRead, financeWrite } = useSession()
   const [adding, setAdding] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  async function run(f: () => Promise<boolean>, after: () => void) {
+    setErr(null)
+    try { if (await f()) after() } catch (e: any) { setErr(e.message) }
+  }
+  const removeProvider = () => run(() => removeRow('providers', p.id,
+    `le prestataire « ${p.name} »${tasks.length || costs.length ? ` (ses ${tasks.length} mission(s) et ${costs.length} dépense(s) sont conservées, sans prestataire)` : ''}`), onRemoved)
   const openTasks = tasks.filter((t) => OPEN_STATUSES.includes(t.status))
   return (
     <div className="space-y-4">
@@ -165,11 +173,14 @@ function ProviderDetail({ p, canEdit, costs, tasks, refs, today, stats, onEdit, 
               <li key={c.id} className="flex flex-wrap items-center gap-2 py-2">
                 <b>{c.label}</b><span className="text-xs text-slate-500">{projectLabel(refs, c.project_id)} · {fmtDate(c.incurred_on)}</span>
                 <span className="ml-auto">{formatXAF(Number(c.amount_ht))} HT</span>
+                {financeWrite && <DeleteButton label={`Supprimer la dépense ${c.label}`} onClick={() => run(() => removeRow('direct_costs', c.id, `la dépense « ${c.label} »`), onChange)} />}
               </li>))}</ul>
           )}
       </Section>}
 
+      {err && <ErrorBox error={err} />}
       {canEdit && <Button className="w-full" onClick={onEdit}>Modifier la fiche</Button>}
+      {canEdit && <Button kind="danger" className="w-full" onClick={removeProvider}>Supprimer le prestataire</Button>}
     </div>
   )
 }

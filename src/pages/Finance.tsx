@@ -3,10 +3,10 @@ import { Plus } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, fetchTasks, projectLabel } from '../lib/api'
+import { fetchRefs, fetchTasks, projectLabel, removeRow } from '../lib/api'
 import { DocForm, DocPdf, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
 import { formatXAF, zonedToUtc, localDateKey } from '../lib/metrics'
-import { Badge, Bars, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, fmtDate } from '../components/ui'
+import { Badge, Bars, Button, Card, DeleteButton, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, fmtDate } from '../components/ui'
 import { parseXaf } from './Clients'
 
 function monthPeriod(y: number, m: number, tz: string) {
@@ -59,6 +59,12 @@ export default function Finance() {
   if (!financeRead) return <Empty title="Accès réservé" hint="Les finances ne sont visibles que des profils disposant d'un droit de lecture financière." />
   const f = summary.data?.current
   const reload = () => { summary.reload(); rows.reload() }
+  const [delErr, setDelErr] = useState<string | null>(null)
+  async function del(table: string, x: any, what: string, opts: Parameters<typeof removeRow>[3] = {}) {
+    setDelErr(null)
+    try { if (await removeRow(table, x.id, what, opts)) reload() } catch (e: any) { setDelErr(e.message) }
+  }
+  const docOpts = (x: any) => ({ files: [{ bucket: 'billing', path: x.file_path }], linked: 'des encaissements y sont rattachés' })
 
   return (
     <div className="space-y-4">
@@ -102,6 +108,7 @@ export default function Finance() {
       <Section title="Mouvements du mois" action={financeWrite && (
         <Button kind="primary" onClick={() => setForm(tab === 'devis' ? 'devis' : tab === 'factures' ? 'facture' : tab === 'encaissements' ? 'encaissement' : 'cout')}><Plus className="size-4" /> Ajouter</Button>)}>
         <Segmented value={tab} onChange={setTab} options={[{ value: 'devis', label: 'Devis' }, { value: 'factures', label: 'Factures & avoirs' }, { value: 'encaissements', label: 'Encaissements' }, { value: 'couts', label: 'Coûts directs' }]} />
+        {delErr && <ErrorBox error={delErr} />}
         {rows.loading ? <Loading /> : rows.error ? <ErrorBox error={rows.error} onRetry={rows.reload} /> : (
           <ul className="divide-y divide-line text-sm">
             {tab === 'devis' && (rows.data!.quo.length === 0 ? <li className="py-3 text-slate-500">Aucun devis ce mois-ci.</li> :
@@ -113,23 +120,27 @@ export default function Finance() {
                 {financeWrite && <select className="input !min-h-8 !w-auto text-xs" value={x.status} aria-label="Statut du devis"
                   onChange={async (e) => { await q(supabase.from('quotes').update({ status: e.target.value }).eq('id', x.id)); rows.reload() }}>
                   {Object.entries(QUOTE_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
-                <span className="num ml-auto text-right"><b className="font-medium text-slate-900">{formatXAF(Number(x.amount_ht))} HT</b><span className="block text-xs text-slate-400">TVA {formatXAF(Number(x.tax_amount))}</span></span></li>))}
+                <span className="num ml-auto text-right"><b className="font-medium text-slate-900">{formatXAF(Number(x.amount_ht))} HT</b><span className="block text-xs text-slate-400">TVA {formatXAF(Number(x.tax_amount))}</span></span>
+                {financeWrite && <DeleteButton label={`Supprimer le devis ${x.number}`} onClick={() => del('quotes', x, `le devis « ${x.number} »${rows.data!.count('quote_id', x.id) ? ' (il sera détaché de ses tâches)' : ''}`, docOpts(x))} />}</li>))}
             {tab === 'factures' && (rows.data!.inv.length === 0 ? <li className="py-3 text-slate-500">Aucune facture ce mois-ci.</li> :
               rows.data!.inv.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
                 {x.is_credit_note ? <Badge tone="rose">Avoir</Badge> : <Badge tone="indigo">Facture</Badge>}<b>{x.number}</b>
                 <span className="min-w-0 basis-full truncate text-slate-500 md:basis-0 md:flex-1">{projectLabel(refs.data, x.project_id)}, {fmtDate(x.issued_on)}</span>
                 <TaskCount n={rows.data!.count('invoice_id', x.id)} />
                 <DocPdf kind="facture" doc={x} canWrite={financeWrite} onChange={rows.reload} />
-                <span className="num ml-auto text-right"><b className="font-medium text-slate-900">{x.is_credit_note ? '−' : ''}{formatXAF(Number(x.amount_ht))} HT</b><span className="block text-xs text-slate-400">TVA {formatXAF(Number(x.tax_amount))}</span></span></li>))}
+                <span className="num ml-auto text-right"><b className="font-medium text-slate-900">{x.is_credit_note ? '−' : ''}{formatXAF(Number(x.amount_ht))} HT</b><span className="block text-xs text-slate-400">TVA {formatXAF(Number(x.tax_amount))}</span></span>
+                {financeWrite && <DeleteButton label={`Supprimer ${x.is_credit_note ? "l'avoir" : 'la facture'} ${x.number}`} onClick={() => del('invoices', x, `${x.is_credit_note ? "l'avoir" : 'la facture'} « ${x.number} »${rows.data!.count('invoice_id', x.id) ? ' (elle sera détachée de ses tâches)' : ''}`, docOpts(x))} />}</li>))}
             {tab === 'encaissements' && (rows.data!.pay.length === 0 ? <li className="py-3 text-slate-500">Aucun encaissement ce mois-ci.</li> :
               rows.data!.pay.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
                 {x.is_refund ? <Badge tone="rose">Remboursement</Badge> : <Badge tone="mint">Encaissement</Badge>}
                 <span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.received_on)}</span>
-                <span className="ml-auto">{x.is_refund ? '−' : ''}{formatXAF(Number(x.amount_ttc))} TTC</span></li>))}
+                <span className="ml-auto">{x.is_refund ? '−' : ''}{formatXAF(Number(x.amount_ttc))} TTC</span>
+                {financeWrite && <DeleteButton label={`Supprimer ${x.is_refund ? 'ce remboursement' : 'cet encaissement'}`} onClick={() => del('payments', x, `${x.is_refund ? 'le remboursement' : "l'encaissement"} de ${formatXAF(Number(x.amount_ttc))} du ${fmtDate(x.received_on)}`)} />}</li>))}
             {tab === 'couts' && (rows.data!.dc.length === 0 ? <li className="py-3 text-slate-500">Aucun coût direct ce mois-ci.</li> :
               rows.data!.dc.map((x) => <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-3">
                 <b>{x.label}</b>{x.providers?.name && <Badge tone="amber">{x.providers.name}</Badge>}<span className="text-slate-500">{projectLabel(refs.data, x.project_id)} · {fmtDate(x.incurred_on)}</span>
-                <span className="ml-auto">{formatXAF(Number(x.amount_ht))} HT</span></li>))}
+                <span className="ml-auto">{formatXAF(Number(x.amount_ht))} HT</span>
+                {financeWrite && <DeleteButton label={`Supprimer le coût ${x.label}`} onClick={() => del('direct_costs', x, `le coût direct « ${x.label} »`)} />}</li>))}
           </ul>
         )}
       </Section>

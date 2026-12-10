@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
-import { ArrowLeft, Archive, FileText, FolderKanban, Megaphone, Pencil, Plus, Receipt, Search } from 'lucide-react'
+import { ArrowLeft, Archive, FileText, FolderKanban, Megaphone, Pencil, Plus, Receipt, Search, Trash2 } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
 import { go } from '../lib/router'
-import { fetchBilling, fetchRefs, fetchStatusEvents, fetchTasks, projectLabel, taskOrigin, type Billing, type Refs } from '../lib/api'
+import { fetchBilling, fetchRefs, fetchStatusEvents, fetchTasks, projectLabel, removeRow, taskOrigin, type Billing, type Refs } from '../lib/api'
 import { OPEN_STATUSES, formatXAF, isLate, projectEarnings, projectFamily } from '../lib/metrics'
 import type { Project, Task } from '../lib/types'
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, cx, fmtDate } from '../components/ui'
+import { Badge, Button, Card, DeleteButton, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, cx, fmtDate } from '../components/ui'
 import { GlobalChronos, QuickCreate, TaskCard, taskMatches } from '../components/TaskBits'
 import { DescriptionField, DictateInput } from '../components/Dictation'
 import { DocForm, DocPdf, QUOTE_STATUS, QUOTE_TONE } from '../components/Billing'
@@ -137,6 +137,7 @@ export function ProjectDetail({ id }: { id: string }) {
   const events = useAsync(fetchStatusEvents, [])
   const [filter, setFilter] = useState<'ouvertes' | 'toutes'>('ouvertes')
   const [sheet, setSheet] = useState<null | 'modifier' | 'tache' | 'ajouter' | 'sous-projet' | 'devis' | 'facture'>(null)
+  const [delErr, setDelErr] = useState<string | null>(null)
 
   if (refs.loading || tasks.loading) return <Loading />
   if (refs.error) return <ErrorBox error={refs.error} onRetry={refs.reload} />
@@ -159,6 +160,28 @@ export function ProjectDetail({ id }: { id: string }) {
     ...b.invoices.filter((d) => fam.includes(d.project_id)).map((d) => ({ kind: 'facture' as const, d, n: b.links.filter((l) => l.invoice_id === d.id).length })),
   ].sort((x, y) => y.d.issued_on.localeCompare(x.d.issued_on)) : []
   const done = () => { setSheet(null); reload(); events.reload() }
+  const what = `${p.kind === 'campagne' ? 'la campagne' : 'le projet'} « ${p.name} »`
+  async function removeProject() {
+    setDelErr(null)
+    const nTask = all.filter((t) => t.project_id === p!.id).length
+    const nLine = r.lines.filter((l) => l.project_id === p!.id).length
+    if (nTask || nLine) {
+      setDelErr(`Impossible de supprimer ${what} : il reste ${[nTask && `${nTask} tâche(s)`, nLine && `${nLine} prestation(s)`].filter(Boolean).join(' et ')}. Supprimez-les ou rattachez-les ailleurs d’abord, ou archivez-le.`)
+      return
+    }
+    try {
+      if (await removeRow('projects', p!.id, what + (children.length ? ` (ses ${children.length} projet(s) seront détachés de la campagne)` : ''),
+        { linked: 'des devis, factures, encaissements ou coûts y sont encore rattachés' })) { reload(); go(parent ? `/projets/${parent.id}` : '/projets') }
+    } catch (e: any) { setDelErr(e.message) }
+  }
+  async function removeDoc(kind: 'devis' | 'facture', d: any, n: number) {
+    setDelErr(null)
+    const label = kind === 'devis' ? `le devis « ${d.number} »` : `${d.is_credit_note ? "l'avoir" : 'la facture'} « ${d.number} »`
+    try {
+      if (await removeRow(kind === 'devis' ? 'quotes' : 'invoices', d.id, label + (n ? ' (détaché de ses tâches)' : ''),
+        { files: [{ bucket: 'billing', path: d.file_path }], linked: 'des encaissements y sont rattachés' })) billing.reload()
+    } catch (e: any) { setDelErr(e.message) }
+  }
 
   return (
     <div className="space-y-4">
@@ -190,7 +213,9 @@ export function ProjectDetail({ id }: { id: string }) {
           {canEdit && <Button kind="ghost" onClick={() => setSheet('modifier')}><Pencil className="size-4" />Modifier</Button>}
           {canEdit && <Button kind="ghost" onClick={async () => { await q(supabase.from('projects').update({ archived: !p.archived }).eq('id', p.id)); reload() }}>
             <Archive className="size-4" />{p.archived ? 'Désarchiver' : 'Archiver'}</Button>}
+          {canEdit && <Button kind="danger" onClick={removeProject}><Trash2 className="size-4" />Supprimer</Button>}
         </div>
+        {delErr && <div className="mt-3"><ErrorBox error={delErr} /></div>}
       </Card>
 
       {financeRead && money && (
@@ -214,6 +239,7 @@ export function ProjectDetail({ id }: { id: string }) {
                   <Badge tone={n ? 'violet' : 'slate'}>{n ? `${n} tâche${n > 1 ? 's' : ''}` : 'Aucune tâche'}</Badge>
                   <DocPdf kind={kind} doc={d} canWrite={financeWrite} onChange={billing.reload} />
                   <span className="ml-auto">{(d as any).is_credit_note ? '−' : ''}{formatXAF(d.amount_ht)} HT</span>
+                  {financeWrite && <DeleteButton label={`Supprimer ${kind === 'devis' ? 'le devis' : 'la facture'} ${d.number}`} onClick={() => removeDoc(kind, d, n)} />}
                 </li>
               ))}
             </ul>

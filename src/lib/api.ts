@@ -66,3 +66,18 @@ export async function fetchBilling(): Promise<Billing> {
   const num = (x: any) => ({ ...x, amount_ht: Number(x.amount_ht), tax_amount: x.tax_amount === undefined ? undefined : Number(x.tax_amount) })
   return { invoices: (invoices ?? []).map(num), quotes: (quotes ?? []).map(num), links: (links ?? []).map((l: any) => ({ ...l, amount_ht: Number(l.amount_ht) })) } as Billing
 }
+
+/** Supprime une ligne après confirmation. Renvoie false si l'utilisateur annule.
+ *  Lève une erreur lisible si les droits manquent ou si des éléments y sont encore rattachés. */
+export async function removeRow(table: string, id: string, what: string, opts: { linked?: string; files?: { bucket: string; path: string | null | undefined }[] } = {}) {
+  if (!confirm(`Supprimer définitivement ${what} ? Cette action est irréversible.`)) return false
+  try {
+    const gone = await q(supabase.from(table).delete().eq('id', id).select('id')) as any[]
+    if (!gone.length) throw new Error('Suppression refusée : vos droits ne le permettent pas.')
+  } catch (e: any) {
+    if (/foreign key|23503/i.test(e.message)) throw new Error(`Impossible de supprimer ${what} : ${opts.linked ?? 'des éléments y sont encore rattachés'}. Supprimez-les d’abord.`)
+    throw e
+  }
+  for (const f of opts.files ?? []) if (f.path) await supabase.storage.from(f.bucket).remove([f.path])
+  return true
+}

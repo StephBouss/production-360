@@ -3,7 +3,7 @@ import { Building2, ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
-import { fetchRefs, fetchTasks, type Refs } from '../lib/api'
+import { fetchRefs, fetchTasks, removeRow, type Refs } from '../lib/api'
 import { go } from '../lib/router'
 import Providers from '../components/Providers'
 import { DescriptionField, DictateInput } from '../components/Dictation'
@@ -326,6 +326,22 @@ function LineEdit({ line, fin, financeWrite, canEdit, profiles, onDone }: any) {
           if (amt !== null) await q(supabase.from('service_line_amounts').upsert({ service_line_id: line.id, amount_ht: amt, costs_complete: complete }))
         }
       })}>Enregistrer</Button>
+      {canEdit && <DeleteAction label="Supprimer la prestation" what={`la prestation « ${line.label} » et ses livrables`}
+        run={(what) => removeRow('service_lines', line.id, what, { linked: 'des tâches, des coûts directs ou des factures y sont rattachés' })} onDone={onDone} />}
+    </div>
+  )
+}
+
+/** Bouton de suppression en bas d'une fiche, avec son propre message d'erreur. */
+function DeleteAction({ label, what, run, onDone }: { label: string; what: string; run: (what: string) => Promise<boolean>; onDone: () => void }) {
+  const [err, setErr] = useState<string | null>(null)
+  return (
+    <div className="space-y-2 border-t border-slate-100 pt-3">
+      {err && <ErrorBox error={err} />}
+      <Button kind="danger" className="w-full" onClick={async () => {
+        setErr(null)
+        try { if (await run(what)) onDone() } catch (e: any) { setErr(e.message) }
+      }}>{label}</Button>
     </div>
   )
 }
@@ -436,6 +452,8 @@ function DeliverablePanel({ d, fin, splits, isManager, financeRead, financeWrite
         </div>
       )}
       {s.err && <ErrorBox error={s.err} />}
+      {isManager && <DeleteAction label="Supprimer le livrable" what={`le livrable « ${d.title} »`}
+        run={(what) => removeRow('deliverables', d.id, what, { linked: 'des tâches ou des coûts y sont rattachés' })} onDone={() => { onChange(); onClose() }} />}
     </div>
   )
 }

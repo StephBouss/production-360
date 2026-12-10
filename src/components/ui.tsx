@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, ChevronDown, Info as InfoIcon, Loader2, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Info as InfoIcon, Loader2, Trash2, X } from 'lucide-react'
 import { STATUS_LABEL, QUADRANTS, type Quadrant, type TaskStatus } from '../lib/metrics'
 
 export function cx(...c: (string | false | null | undefined)[]) { return c.filter(Boolean).join(' ') }
@@ -47,6 +47,16 @@ const TONES: Record<string, string> = {
   sky: 'bg-sky-50 text-sky-700', yellow: 'bg-yellow-50 text-yellow-800',
   violet: 'bg-violet-50 text-violet-700',
 }
+/** Petit bouton corbeille (suppression), libellé accessible obligatoire. */
+export function DeleteButton({ label, onClick, className }: { label: string; onClick: () => void; className?: string }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={(e) => { e.stopPropagation(); onClick() }}
+      className={cx('inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600', className)}>
+      <Trash2 className="size-4" />
+    </button>
+  )
+}
+
 export function Badge({ children, tone = 'slate', className }: { children: ReactNode; tone?: string; className?: string }) {
   return <span className={cx('inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium', TONES[tone], className)}>{children}</span>
 }
