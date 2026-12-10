@@ -38,7 +38,7 @@ export function ClientSelect({ clients, value, onChange, onCreated, required, di
 
   return (
     <div className="space-y-2">
-      <select className="input" required={required && !creating} disabled={disabled} value={creating ? NEW : value}
+      <select className="input" aria-label="Client" required={required && !creating} disabled={disabled} value={creating ? NEW : value}
         onChange={(e) => { if (e.target.value === NEW) { setCreating(true); setErr(null) } else { setCreating(false); onChange(e.target.value) } }}>
         <option value="" disabled={!allowNone}>{allowNone ? '— Aucun —' : emptyLabel}</option>
         {all.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_internal ? ' (interne)' : ''}</option>)}

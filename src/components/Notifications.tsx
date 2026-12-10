@@ -12,12 +12,14 @@ export function NotificationBell({ className }: { className?: string }) {
   const { profile } = useSession()
   const [items, setItems] = useState<Notif[]>([])
   const [open, setOpen] = useState(false)
-  const load = useCallback(async () => {
-    if (!profile) return
+  const load = useCallback(async (): Promise<Notif[] | null> => {
+    if (!profile) return null
     try {
-      setItems(await q(supabase.from('notifications').select('id, task_id, title, body, created_at, read_at')
-        .order('created_at', { ascending: false }).limit(30)) as Notif[])
-    } catch { /* hors connexion : on réessaiera */ }
+      const rows = await q(supabase.from('notifications').select('id, task_id, title, body, created_at, read_at')
+        .order('created_at', { ascending: false }).limit(30)) as Notif[]
+      setItems(rows)
+      return rows
+    } catch { return null /* hors connexion : on réessaiera */ }
   }, [profile])
   useEffect(() => {
     load()
@@ -30,9 +32,12 @@ export function NotificationBell({ className }: { className?: string }) {
   const unread = items.filter((n) => !n.read_at)
   async function show() {
     setOpen(true)
-    if (unread.length) {
+    // Liste rafraîchie à l'ouverture : une relance arrivée depuis le dernier chargement s'affiche tout de suite.
+    const fresh = (await load()) ?? items
+    const toMark = fresh.filter((n) => !n.read_at)
+    if (toMark.length) {
       const at = new Date().toISOString()
-      await supabase.from('notifications').update({ read_at: at }).in('id', unread.map((n) => n.id))
+      await supabase.from('notifications').update({ read_at: at }).in('id', toMark.map((n) => n.id))
     }
   }
   function close() { setOpen(false); load() }
