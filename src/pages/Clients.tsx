@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Building2, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { Building2, ChevronRight, Plus } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
@@ -8,7 +8,8 @@ import { go } from '../lib/router'
 import Providers from '../components/Providers'
 import { DescriptionField, DictateInput } from '../components/Dictation'
 import { formatXAF, formatRatio, splitContribution, checkDeliverableAllocation, clientKpis, type ClientKpiInput } from '../lib/metrics'
-import type { Deliverable, ServiceLine } from '../lib/types'
+import type { Client, Deliverable, ServiceLine } from '../lib/types'
+import { ClientSheet, ClientsKpiDetail, type ClientKpiKey } from '../components/ClientSheets'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from '../components/ui'
 import { ClientSelect } from '../components/ClientSelect'
 
@@ -60,6 +61,9 @@ function ClientsTab() {
   const [sheet, setSheet] = useState<null | 'client' | 'project' | 'line' | { deliverableLine: ServiceLine } | { deliverable: Deliverable } | { line: ServiceLine }>(null)
   const reloadAll = () => { refs.reload(); fin.reload(); splits.reload() }
   const [delErr, setDelErr] = useState<string | null>(null)
+  const [clientSel, setClientSel] = useState<Client | null>(null)
+  const [kpiSel, setKpiSel] = useState<ClientKpiKey | null>(null)
+  const openProject = (id: string) => { setClientSel(null); setKpiSel(null); setProjectId(id) }
   async function removeClient(id: string, name: string) {
     setDelErr(null)
     const nProj = refs.data!.projects.filter((p) => p.client_id === id).length
@@ -99,15 +103,15 @@ function ClientsTab() {
         </div>} />
 
       <div className="stat-grid lg:grid-cols-4">
-        <Stat label="Clients actifs" value={`${k.clientsActifs} / ${k.clients}`} hint={`${k.projetsActifs} projet(s) en cours`} />
-        <Stat label="Prestations" value={k.prestations} hint={`${k.acceptees} acceptée(s) · ${k.enDevis} en devis · ${k.annulees} annulée(s)`} tone="sky" />
-        <Stat label="Taux d'acceptation" value={formatRatio(k.tauxAcceptation)} hint="acceptées / (acceptées + annulées)" tone="mint" />
-        <Stat label="Livrables livrés" value={formatRatio(k.tauxLivraison)} hint={`${k.livres} / ${k.livrables} livrable(s)`} tone="mint" />
-        <Stat label="Tâches clients ouvertes" value={k.tachesOuvertes} hint="hors clients internes" />
-        <Stat label="Tâches en retard" value={k.tachesEnRetard} tone="rose" hint="échéance dépassée" />
+        <Stat onClick={() => setKpiSel('clients')} label="Clients actifs" value={`${k.clientsActifs} / ${k.clients}`} hint={`${k.projetsActifs} projet(s) en cours`} />
+        <Stat onClick={() => setKpiSel('prestations')} label="Prestations" value={k.prestations} hint={`${k.acceptees} acceptée(s) · ${k.enDevis} en devis · ${k.annulees} annulée(s)`} tone="sky" />
+        <Stat onClick={() => setKpiSel('acceptation')} label="Taux d'acceptation" value={formatRatio(k.tauxAcceptation)} hint="acceptées / (acceptées + annulées)" tone="mint" />
+        <Stat onClick={() => setKpiSel('livrables')} label="Livrables livrés" value={formatRatio(k.tauxLivraison)} hint={`${k.livres} / ${k.livrables} livrable(s)`} tone="mint" />
+        <Stat onClick={() => setKpiSel('taches')} label="Tâches clients ouvertes" value={k.tachesOuvertes} hint="hors clients internes" />
+        <Stat onClick={() => setKpiSel('retard')} label="Tâches en retard" value={k.tachesEnRetard} tone="rose" hint="échéance dépassée" />
         {financeRead && <>
-          <Stat label="Commandé HT" value={formatXAF(k.commandeHt)} hint={`${formatXAF(k.enDevisHt)} encore en devis`} />
-          <Stat label="Reste à facturer HT" value={formatXAF(k.resteAFacturerHt)} hint={`facturé : ${formatXAF(k.factureHt)}`} tone={k.resteAFacturerHt ? 'rose' : 'mint'} />
+          <Stat onClick={() => setKpiSel('commande')} label="Commandé HT" value={formatXAF(k.commandeHt)} hint={`${formatXAF(k.enDevisHt)} encore en devis`} />
+          <Stat onClick={() => setKpiSel('facturer')} label="Reste à facturer HT" value={formatXAF(k.resteAFacturerHt)} hint={`facturé : ${formatXAF(k.factureHt)}`} tone={k.resteAFacturerHt ? 'rose' : 'mint'} />
         </>}
       </div>
 
@@ -117,13 +121,14 @@ function ClientsTab() {
           {r.clients.length === 0 ? <Empty title="Aucun client" hint="Créez un premier client pour rattacher des projets." /> :
             r.clients.map((c) => (
               <Card key={c.id} className="!p-3">
-                <div className="flex items-center gap-2 px-1 pb-1">
+                <button type="button" onClick={() => setClientSel(c)} title="Ouvrir la fiche client"
+                  className="group -m-1 mb-0 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50">
                   <Building2 className="size-4 text-brand-500" />
-                  <span className="font-semibold">{c.name}</span>
+                  <span className="min-w-0 truncate font-semibold group-hover:text-brand-600">{c.name}</span>
                   {c.is_internal && <Badge>Interne</Badge>}
-                  {canEdit && <button type="button" aria-label={`Supprimer le client ${c.name}`} title="Supprimer le client"
-                    className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-600" onClick={() => removeClient(c.id, c.name)}><Trash2 className="size-4" /></button>}
-                </div>
+                  {(c.contact || c.city) && <span className="hidden min-w-0 truncate text-xs text-slate-400 sm:inline">{[c.contact, c.city].filter(Boolean).join(" · ")}</span>}
+                  <span className="ml-auto flex shrink-0 items-center gap-0.5 text-xs text-slate-400 group-hover:text-brand-600">Fiche <ChevronRight className="size-3.5" /></span>
+                </button>
                 <ClientMini k={clientKpis(kin, now, c.id)} financeRead={financeRead} />
                 {r.projects.filter((p) => p.client_id === c.id).map((p) => (
                   <button key={p.id} onClick={() => setProjectId(p.id)}
@@ -145,6 +150,12 @@ function ClientsTab() {
         </div>
       </div>
 
+      <ClientSheet client={clientSel} r={r} tasks={tasks.data ?? []} canEdit={canEdit} onClose={() => setClientSel(null)}
+        onSaved={() => { refs.reload() }} onProject={openProject}
+        onDelete={(c) => { setClientSel(null); removeClient(c.id, c.name) }} />
+      <ClientsKpiDetail kpi={kpiSel} onClose={() => setKpiSel(null)} r={r} tasks={tasks.data ?? []}
+        amounts={kin.amounts} invoices={kin.invoices} onProject={openProject}
+        onClient={(c) => { setKpiSel(null); setClientSel(c) }} />
       <Sheet open={sheet === 'client'} onClose={() => setSheet(null)} title="Nouveau client">
         <ClientForm onDone={() => { setSheet(null); reloadAll() }} />
       </Sheet>

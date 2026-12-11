@@ -128,7 +128,7 @@ export function Stat({ label, value, hint, delta, onClick, spark, tone = 'indigo
 }) {
   const showDelta = delta && !/non calculable/.test(delta.text)
   return (
-    <div onClick={onClick} className={cx('flex min-h-[104px] flex-col justify-between bg-white', onClick && 'cursor-pointer transition-colors hover:bg-slate-50')}>
+    <div onClick={onClick} {...(onClick ? { role: 'button', tabIndex: 0, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } } } : {})} className={cx('flex min-h-[104px] flex-col justify-between bg-white', onClick && 'cursor-pointer transition-colors hover:bg-slate-50')}>
       <div className="px-4 pb-2 pt-3.5">
         <div className="flex items-center gap-1 text-[13px] text-slate-500">{label}{info && <Info label={`À propos : ${label}`}>{info}</Info>}</div>
         <div className="num mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-slate-900">{typeof value === 'string' && /^non calculable$/i.test(value) ? <span className="text-slate-300" title="Non calculable : pas encore de données">—</span> : value}</div>

@@ -25,7 +25,10 @@ export interface Task extends TaskLike {
   return_expected_on: string | null; return_set_by: string | null
   needs_supplier: boolean; supplier_sent_at: string | null
 }
-export interface Client { id: string; name: string; contact: string | null; is_internal: boolean }
+export interface Client {
+  id: string; name: string; contact: string | null; is_internal: boolean
+  phone?: string | null; email?: string | null; city?: string | null; address?: string | null; tax_id?: string | null; note?: string | null
+}
 export interface Project {
   id: string; client_id: string; name: string; reference: string | null; archived: boolean
   kind: 'projet' | 'campagne'; parent_id: string | null; description: string | null; start_on: string | null; end_on: string | null
