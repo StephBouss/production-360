@@ -5,13 +5,11 @@ import { useSession } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
 import { fetchRefs, fetchTasks, projectLabel, removeRow, taskOrigin } from '../lib/api'
 import { formatXAF, localDateKey, providerStats, OPEN_STATUSES, STATUS_LABEL, type ProviderCost } from '../lib/metrics'
-import type { Provider, RateUnit } from '../lib/types'
+import type { Provider } from '../lib/types'
 import { Badge, Button, Card, DeleteButton, Empty, ErrorBox, Field, Loading, PageHeader, Section, Segmented, Sheet, Stat, cx, fmtDate } from './ui'
-import { parseXaf } from '../pages/Clients'
 import { MovementForm } from '../pages/Finance'
 import { DictateTextarea } from './Dictation'
 
-export const RATE_UNIT: Record<RateUnit, string> = { heure: 'heure', jour: 'jour', forfait: 'forfait', unite: 'unité' }
 const fetchProviders = () => q(supabase.from('providers').select('*').order('name')) as Promise<Provider[]>
 
 /** Onglet « Prestataires » : sous-traitants et fournisseurs externes, ce qu'ils coûtent et ce qu'ils font. */
@@ -47,7 +45,7 @@ export default function Providers() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Prestataires" subtitle="Sous-traitants et fournisseurs externes : coordonnées, tarifs, missions et dépenses"
+      <PageHeader title="Prestataires" subtitle="Sous-traitants et fournisseurs externes : coordonnées, missions et dépenses"
         actions={canEdit && <Button kind="primary" onClick={() => setEdit('new')}><Plus className="size-4" /> Prestataire</Button>} />
 
       <div className="stat-grid lg:grid-cols-4">
@@ -85,7 +83,6 @@ export default function Providers() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1">
-                  {p.rate_ht !== null && <Badge tone="indigo">{formatXAF(p.rate_ht)} HT / {RATE_UNIT[p.rate_unit]}</Badge>}
                   {st?.tachesEnCours ? <Badge tone="sky">{st.tachesEnCours} mission(s) en cours</Badge> : null}
                   {financeRead && st?.totalHt ? <Badge tone="amber">{formatXAF(st.totalHt)} dépensés</Badge> : null}
                 </div>
@@ -142,7 +139,6 @@ function ProviderDetail({ p, canEdit, costs, tasks, refs, today, stats, onEdit, 
         {p.phone && <a className="flex items-center gap-2 text-brand-600" href={`tel:${p.phone.replace(/\s/g, '')}`}><Phone className="size-4" />{p.phone}</a>}
         {p.email && <a className="flex items-center gap-2 text-brand-600" href={`mailto:${p.email}`}><Mail className="size-4" />{p.email}</a>}
         {p.city && <div className="flex items-center gap-2 text-slate-600"><MapPin className="size-4" />{p.city}</div>}
-        {p.rate_ht !== null && <div>Tarif : <b>{formatXAF(p.rate_ht)} HT</b> / {RATE_UNIT[p.rate_unit]}</div>}
         {p.note && <p className="whitespace-pre-wrap rounded-xl bg-slate-50 p-2 text-slate-600">{p.note}</p>}
       </div>
 
@@ -195,7 +191,7 @@ const Mini = ({ label, value, hint }: { label: string; value: string; hint?: str
 function ProviderForm({ p, onDone }: { p: Provider | null; onDone: (id?: string) => void }) {
   const [f, setF] = useState({
     name: p?.name ?? '', specialty: p?.specialty ?? '', contact_name: p?.contact_name ?? '', phone: p?.phone ?? '', email: p?.email ?? '',
-    city: p?.city ?? '', rate: p?.rate_ht != null ? String(p.rate_ht) : '', rate_unit: p?.rate_unit ?? 'jour' as RateUnit,
+    city: p?.city ?? '',
     rating: p?.rating ? String(p.rating) : '', note: p?.note ?? '', active: p?.active ?? true,
   })
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
@@ -209,7 +205,7 @@ function ProviderForm({ p, onDone }: { p: Provider | null; onDone: (id?: string)
       if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) throw new Error('Adresse e-mail invalide.')
       const row = {
         name: f.name.trim(), specialty: nul(f.specialty), contact_name: nul(f.contact_name), phone: nul(f.phone), email: nul(f.email),
-        city: nul(f.city), rate_ht: parseXaf(f.rate), rate_unit: f.rate_unit, rating: f.rating ? Number(f.rating) : null, note: nul(f.note), active: f.active,
+        city: nul(f.city), rating: f.rating ? Number(f.rating) : null, note: nul(f.note), active: f.active,
       }
       if (p) { await q(supabase.from('providers').update(row).eq('id', p.id)); onDone(p.id) }
       else { const r = (await q(supabase.from('providers').insert(row).select('id').single())) as { id: string }; onDone(r.id) }
@@ -227,11 +223,6 @@ function ProviderForm({ p, onDone }: { p: Provider | null; onDone: (id?: string)
       <div className="grid grid-cols-2 gap-2">
         <Field label="Téléphone"><input className="input" type="tel" value={f.phone} onChange={set('phone')} placeholder="+241 …" /></Field>
         <Field label="E-mail"><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Tarif HT (FCFA)"><input className="input" inputMode="numeric" value={f.rate} onChange={set('rate')} /></Field>
-        <Field label="Par"><select className="input" value={f.rate_unit} onChange={set('rate_unit')}>
-          {Object.entries(RATE_UNIT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
       </div>
       <Field label="Note de satisfaction"><select className="input" value={f.rating} onChange={set('rating')}>
         <option value="">Non notée</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{'★'.repeat(n)}{'☆'.repeat(5 - n)} ({n}/5)</option>)}</select></Field>
