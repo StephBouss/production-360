@@ -5,6 +5,7 @@ import { useSession, nameOf } from '../lib/session'
 import {
   quadrant, suggestUrgency, isLate, classifyFromAnswers, topPriorities, URGENCY_QUESTIONS, IMPORTANCE_QUESTIONS,
   type Answer, type QualifAnswers, type TaskLike, stageTimes, sumStageTimes, fmtChrono, STAGE_LABEL, deadline, isWaiting, pausedSeconds, localDateKey, type Stage, type StatusEvent, type TaskStatus, type WorkHours, isWorkingNow,
+  QUADRANTS,
 } from '../lib/metrics'
 import { isGabonHoliday } from '../lib/holidays'
 import { DescriptionField, DictateInput } from './Dictation'
@@ -12,6 +13,8 @@ import { fetchTasks, projectLabel, taskOrigin, localInputToIso, type Refs } from
 import type { Task } from '../lib/types'
 import { Badge, Button, ErrorBox, Field, Info, QuadrantBadge, Section, Sheet, StatusBadge, cx, fmtDate } from './ui'
 import { ClientSelect } from './ClientSelect'
+
+const QUAD_DOT: Record<string, string> = { Q1: 'bg-rose-500', Q2: 'bg-emerald-500', Q3: 'bg-amber-400', Q4: 'bg-slate-400', A_QUALIFIER: 'bg-slate-300' }
 
 export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | null; compact?: boolean; events?: StatusEvent[] }) {
   const { profiles, settings } = useSession()
@@ -29,10 +32,13 @@ export function TaskCard({ t, refs, compact, events }: { t: Task; refs: Refs | n
         <StatusBadge s={t.status} />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
-        <QuadrantBadge q={quadrant(t, now, settings?.urgency_threshold_hours)} />
+        {(() => { const q = quadrant(t, now, settings?.urgency_threshold_hours); return (
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700" title={QUADRANTS[q].title}>
+            <span className={cx('size-2 rounded-full', QUAD_DOT[q])} />{q === 'A_QUALIFIER' ? 'À qualifier' : q}
+          </span>) })()}
         {t.blocked && <Badge tone="rose"><Lock className="size-3" />Bloquée</Badge>}
-        {late && <Badge tone="rose">En retard</Badge>}
-        {waiting && <Badge tone="sky"><PauseCircle className="size-3" />Temps en pause</Badge>}
+        {late && <span className="font-semibold text-rose-700">En retard</span>}
+        {waiting && <span className="inline-flex items-center gap-1 text-sky-700"><PauseCircle className="size-3.5" />Temps en pause</span>}
         {waiting && t.return_expected_on && <span className={cx('inline-flex items-center gap-1', t.return_expected_on <= localDateKey(now) && 'font-medium text-rose-600')}>Retour attendu le {fmtDate(t.return_expected_on)}</span>}
         {due && !waiting && <span className={cx('inline-flex items-center gap-1', late && 'font-medium text-rose-600')}><CalendarClock className="size-3.5" />{fmtDate(due, true)}{t.due_revised && ' (révisée)'}{pausedSeconds(t, now) > 0 && ' (pauses incluses)'}</span>}
         <span className="inline-flex items-center gap-1"><User className="size-3.5" />{nameOf(profiles, t.assignee_id)}</span>

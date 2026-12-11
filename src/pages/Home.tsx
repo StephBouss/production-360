@@ -2,15 +2,16 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useAsync } from '../lib/useAsync'
-import { useSession, nameOf } from '../lib/session'
+import { useSession } from '../lib/session'
 import { fetchRefs, fetchReturns, fetchTasks } from '../lib/api'
 import {
-  computeStats, doneAt, financeIndicators, formatRatio, formatXAF, globalScore, isLate, localDateKey, OPEN_STATUSES,
-  rollingPeriod, topPriorities, workload, workloadLabel, DEFAULT_SCORE_WEIGHTS, SCORE_LABEL, scoreLevel, type Period, type Ratio, type ScoreLevel,
+  computeStats, doneAt, financeIndicators, formatRatio, formatXAF, globalScore, isLate, 
+  rollingPeriod, topPriorities, OPEN_STATUSES, quadrant, workload, workloadLabel, DEFAULT_SCORE_WEIGHTS, SCORE_LABEL, scoreLevel, type Period, type Ratio, type ScoreLevel,
 } from '../lib/metrics'
 import type { Task } from '../lib/types'
-import { Bars, Button, Empty, ErrorBox, Info, Loading, PageHeader, QuadrantBadge, Section, Segmented, Sheet, Stat, fmtMin } from '../components/ui'
+import { Bars, Button, Empty, ErrorBox, Info, Loading, PageHeader, Section, Segmented, Sheet, Stat, fmtMin } from '../components/ui'
 import { QuickCreate, TaskCard, useWorkHours } from '../components/TaskBits'
+import { TodayPanel, TopThree } from '../components/DayPanels'
 
 async function loadFinance(p: Period) {
   const [lines, amounts, dels, values, invoices, payments] = await Promise.all([
@@ -57,8 +58,6 @@ export default function Home() {
 
   const rets = returns.data
   const s = computeStats(scoped, rets, P), sp = computeStats(scoped, rets, PP)
-  const today = localDateKey(now)
-  const dueToday = scoped.filter((t) => OPEN_STATUSES.includes(t.status) && (t.due_revised ?? t.due_initial) && localDateKey(new Date(t.due_revised ?? t.due_initial!)) === today)
   const late = scoped.filter((t) => isLate(t, now))
   const blocked = scoped.filter((t) => t.blocked && !['livree', 'annulee'].includes(t.status))
   const waiting = scoped.filter((t) => ['en_validation', 'en_attente_client'].includes(t.status))
@@ -68,7 +67,12 @@ export default function Home() {
   const minutes = inTime(P).reduce((a, x) => a + x.minutes, 0), minutesPrev = inTime(PP).reduce((a, x) => a + x.minutes, 0)
   const cap = team ? profiles.filter((p) => p.active && p.role !== 'finance').reduce((a, p) => a + p.weekly_capacity_minutes, 0) : profile!.weekly_capacity_minutes
   const load = workload(scoped, cap, now, work)
-  const prios = topPriorities(scoped.filter((t) => team || t.assignee_id === profile!.id), now, th)
+  const prios = topPriorities<Task>(scoped.filter((t) => team || t.assignee_id === profile!.id), now, th)
+  // Places libres du Top 3 : compléter avec les tâches ouvertes en attente (client, fournisseur, validation)
+  const top3 = [...prios.map((p) => ({ ...p, waiting: false })), ...scoped
+    .filter((t) => (team || t.assignee_id === profile!.id) && OPEN_STATUSES.includes(t.status) && !prios.some((p) => p.t.id === t.id))
+    .sort((a, b) => +new Date(a.due_revised ?? a.due_initial ?? 8.64e15) - +new Date(b.due_revised ?? b.due_initial ?? 8.64e15))
+    .map((t) => ({ t, q: quadrant(t, now, th), waiting: true }))].slice(0, 3)
   const myContribution = (contrib.data ?? []).reduce((a, x) => a + Number(x.contribution_xaf), 0)
   const days = range === '7j' ? 7 : Math.round((P.end.getTime() - P.start.getTime()) / 86400000)
   const spark = Array.from({ length: days }, (_, i) => {
@@ -94,36 +98,41 @@ export default function Home() {
   const weights = settings?.score_weights && Object.keys(settings.score_weights).length ? settings.score_weights : DEFAULT_SCORE_WEIGHTS
   const score = globalScore(s, weights), scorePrev = globalScore(sp, weights)
 
+  const dayLabel = new Intl.DateTimeFormat('fr-FR', { timeZone: settings?.timezone ?? 'Africa/Libreville', weekday: 'long', day: 'numeric', month: 'long' }).format(now)
   return (
     <div className="space-y-5">
-      <PageHeader title={`Bonjour ${profile!.full_name.split(' ')[0]}`} subtitle={`${P.label}, comparés aux ${PP.label.toLowerCase()}`}
-        actions={<>
-          {isManager && <Segmented value={view} onChange={setView} options={[{ value: 'moi', label: 'Ma performance' }, { value: 'equipe', label: 'Mon équipe' }]} />}
+      <PageHeader title={`Bonjour ${profile!.full_name.split(' ')[0]}`} subtitle={dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)}
+        actions={<Button kind="primary" onClick={() => setCreating(true)}><Plus className="size-4" />Tâche</Button>} />
+
+      {/* Ma journée : top 3 toujours en tête (mobile), à droite et fixe en défilement (ordinateur) */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <TopThree prios={top3} team={team} className="lg:sticky lg:top-6 lg:order-2" />
+        <TodayPanel tasks={tasks.data} className="lg:order-1" />
+      </div>
+
+      <div className="stat-grid lg:grid-cols-4">
+        <Stat label="En retard" value={late.length} tone="rose" hint={late.length ? 'à traiter en premier' : 'aucun retard'} onClick={() => setDrill({ title: 'Tâches en retard', explain: 'Tâches ouvertes, non validées, dont l’échéance est dépassée.', tasks: late })} />
+        <Stat label="Blocages" value={blocked.length} tone="rose" onClick={() => setDrill({ title: 'Tâches bloquées', explain: 'Tâches signalées bloquées, avec la personne dont on attend une action.', tasks: blocked })} />
+        <Stat label="En validation" value={waiting.length} tone="sky" hint="interne ou client" onClick={() => setDrill({ title: 'En attente de validation ou de retour client', explain: 'Statuts « En validation interne » et « En attente client ».', tasks: waiting })} />
+        <Stat label={workloadLabel(load.workingDays)} value={load.taux === null ? 'Non calculable' : `${Math.round(load.taux * 100)} %`}
+          hint={`${fmtMin(load.minutes)} sur ${fmtMin(load.capacityMinutes)}`}
+          info={`Temps estimé des tâches à rendre d’ici la fin du ${load.workingDays === 5 ? '5e' : 'dernier'} jour ouvré, comparé à la capacité de ces jours (week-ends et jours fériés exclus).${load.sansEstimation > 0 ? ` ${load.sansEstimation} tâche(s) sans estimation ne sont pas comptées.` : ''}`} />
+      </div>
+
+      <div className="flex flex-wrap items-end justify-between gap-3 pt-3">
+        <div>
+          <h2 className="text-[17px] font-semibold text-slate-900">{team ? 'Performance de l’équipe' : 'Ma performance'}</h2>
+          <p className="text-sm text-slate-500">{P.label}, comparés aux {PP.label.toLowerCase()}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {isManager && <Segmented value={view} onChange={setView} options={[{ value: 'moi', label: 'Moi' }, { value: 'equipe', label: 'Équipe' }]} />}
           <Segmented value={range} onChange={setRange} options={[{ value: '7j', label: '7 jours' }, { value: 'mois', label: 'Ce mois' }]} />
-          <Button kind="primary" onClick={() => setCreating(true)}><Plus className="size-4" />Tâche</Button>
-        </>} />
+        </div>
+      </div>
 
       <ScoreCard score={score} prev={scorePrev} stats={s} weights={weights} team={team} prevLabel={PP.label.toLowerCase()} />
 
-      <Section title="Priorités du jour" info="Proposition : tâches Q1 puis Q2, par échéance, hors tâches bloquées. Rien n’est modifié automatiquement.">
-        {prios.length === 0 ? <Empty title="Rien d’urgent aujourd’hui" /> : (
-          <ol className="grid gap-2 md:grid-cols-3">
-            {prios.map(({ t, q }, i) => (
-              <li key={t.id}><a href={`#/taches/${t.id}`} className="flex h-full gap-3 rounded-lg border border-line p-3 transition-colors hover:border-slate-300 hover:bg-slate-50">
-                <span className="num flex size-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white">{i + 1}</span>
-                <span className="min-w-0"><span className="block font-medium leading-snug text-slate-900">{t.title}</span><span className="mt-1 block"><QuadrantBadge q={q} /></span>
-                  {team && <span className="mt-1 block text-xs text-slate-500">{nameOf(profiles, t.assignee_id)}</span>}</span>
-              </a></li>
-            ))}
-          </ol>
-        )}
-      </Section>
-
       <div className="stat-grid lg:grid-cols-4">
-        <Stat label="Tâches du jour" value={dueToday.length} onClick={() => setDrill({ title: 'Tâches du jour', explain: 'Tâches ouvertes dont l’échéance (révisée sinon initiale) tombe aujourd’hui, heure de Libreville.', tasks: dueToday })} />
-        <Stat label="En retard" value={late.length} tone="rose" onClick={() => setDrill({ title: 'Tâches en retard', explain: 'Tâches ouvertes, non validées, dont l’échéance est dépassée.', tasks: late })} />
-        <Stat label="Blocages" value={blocked.length} tone="rose" onClick={() => setDrill({ title: 'Tâches bloquées', explain: 'Tâches signalées bloquées, avec la personne dont on attend une action.', tasks: blocked })} />
-        <Stat label="En validation" value={waiting.length} tone="sky" onClick={() => setDrill({ title: 'En attente de validation ou de retour client', explain: 'Statuts « En validation interne » et « En attente client ».', tasks: waiting })} />
         <Stat label="Terminées" value={s.terminees} delta={delta(s.terminees, sp.terminees)} spark={spark}
           onClick={() => setDrill({ title: 'Terminés sur la période', explain: <>Validés en interne (ou livrés) entre le {P.startDate} et le {P.endDate} exclu. Volume pondéré : {s.volume_pondere} points{s.sans_complexite > 0 && ` (${s.sans_complexite} sans complexité renseignée)`}.</>, tasks: done })} />
         <Stat label="Temps passé" value={fmtMin(minutes)} tone="mint" delta={delta(minutes, minutesPrev)} info={`Temps saisi sur la période. Prévu sur les tâches terminées : ${fmtMin(s.temps_prevu_min)}.`} />
@@ -133,12 +142,7 @@ export default function Home() {
           onClick={() => setDrill({ title: 'Validation du premier coup', explain: <>{ratioExplain(s.premier_coup, 'Terminées sans retouche')}<br />Corrections dues à une erreur de production : {s.corrections_production} · autres causes (non imputées) : {s.corrections_autres}</>, tasks: done })} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Section title={workloadLabel(load.workingDays)} info={`Temps estimé des tâches à rendre d’ici la fin du ${load.workingDays === 5 ? '5e' : 'dernier'} jour ouvré, comparé à la capacité de ces jours (week-ends et jours fériés exclus).${load.sansEstimation > 0 ? ` ${load.sansEstimation} tâche(s) sans estimation ne sont pas comptées.` : ''}`}>
-          <div className="num text-[22px] font-semibold text-slate-900">{load.taux === null ? '—' : `${Math.round(load.taux * 100)} %`}</div>
-          <div className="h-1.5 rounded-full bg-slate-100"><div className={`h-1.5 rounded-full ${load.taux && load.taux > 1 ? 'bg-rose-500' : 'bg-brand-500'}`} style={{ width: `${Math.min(100, (load.taux ?? 0) * 100)}%` }} /></div>
-          <p className="num text-sm text-slate-500">{fmtMin(load.minutes)} sur {fmtMin(load.capacityMinutes)}</p>
-        </Section>
+      <div className="grid gap-4 lg:grid-cols-2">
         <Section title="Répartition par prestation">
           {byType.size === 0 ? <p className="text-sm text-slate-500">Aucune tâche terminée.</p> :
             <Bars rows={[...byType.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)} format={(n) => `${n} terminée(s)`} />}

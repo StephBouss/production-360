@@ -305,7 +305,7 @@ export function scoreLevel(score: number | null): ScoreLevel {
 
 const ACTIONABLE: TaskStatus[] =['a_planifier', 'a_faire', 'en_cours', 'a_corriger']
 /** Trois priorités proposées pour aujourd'hui (simple proposition, rien n'est modifié). */
-export function topPriorities(tasks: TaskLike[], now: Date, thresholdHours = 48, n = 3) {
+export function topPriorities<T extends TaskLike>(tasks: T[], now: Date, thresholdHours = 48, n = 3) {
   const rank: Record<Quadrant, number> = { Q1: 0, Q2: 1, A_QUALIFIER: 2, Q3: 3, Q4: 4 }
   return tasks
     .filter((t) => ACTIONABLE.includes(t.status) && !t.blocked)

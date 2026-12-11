@@ -12,8 +12,11 @@
   --color-mint-400: #5cc9b8;
   --color-mint-500: #2a9d8c;
   --color-sky2-400: #7290e6;
-  --color-canvas: #f4f5f7;
-  --color-line: #e3e6eb;
+  --color-canvas: #f3f4f6;
+  --color-line: #dde1e7;
+  /* Gris secondaires assombris : textes d’appoint lisibles (contraste ≥ 4,5:1 pour slate-500) */
+  --color-slate-400: #7b8698;
+  --color-slate-500: #556274;
 }
 
 html, body, #root { min-height: 100%; }

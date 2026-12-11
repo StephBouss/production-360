@@ -83,7 +83,8 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
           {[...main, { href: '/plus', label: 'Plus', icon: MoreHorizontal }].map((m) => {
             const active = m.href === '/plus' ? ['/plus', '/moi', '/projets', '/clients', '/finances', '/equipe', '/parametres'].some(is) : is(m.href)
             return (
-              <a key={m.href} href={`#${m.href}`} className={cx('flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium', active ? 'text-brand-600' : 'text-slate-500')}>
+              <a key={m.href} href={`#${m.href}`} aria-current={active ? 'page' : undefined} className={cx('relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px]', active ? 'font-semibold text-brand-700' : 'font-medium text-slate-500')}>
+                {active && <span className="absolute inset-x-3 top-0 h-0.5 rounded-b-full bg-brand-500" />}
                 <m.icon className={cx('size-5', active && 'stroke-[2.2]')} />{m.label}
               </a>
             )
@@ -96,8 +97,8 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
 
 function NavItem({ href, label, icon: Icon, active }: { href: string; label: string; icon: any; active: boolean }) {
   return (
-    <a href={`#${href}`} aria-current={active ? 'page' : undefined} className={cx('flex min-h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors', active ? 'bg-slate-100 font-medium text-slate-900' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900')}>
-      <Icon className={cx('size-4', active ? 'text-brand-600' : 'text-slate-400')} />{label}
+    <a href={`#${href}`} aria-current={active ? 'page' : undefined} className={cx('flex min-h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors', active ? 'bg-brand-50 font-semibold text-brand-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')}>
+      <Icon className={cx('size-[18px]', active ? 'text-brand-600' : 'text-slate-500')} />{label}
     </a>
   )
 }
@@ -117,8 +118,8 @@ export function MorePage() {
       <h1 className="text-[22px] font-semibold text-slate-900">Plus</h1>
       {items.filter((i) => i.show).map((i) => (
         <a key={i.href} href={`#${i.href}`} className="surface flex min-h-14 items-center gap-3 rounded-xl px-4 py-3">
-          <i.icon className="size-5 text-slate-400" />
-          <div className="font-medium text-slate-800">{i.label}</div>
+          <i.icon className="size-5 text-brand-500" />
+          <div className="min-w-0"><div className="font-medium text-slate-900">{i.label}</div><div className="truncate text-sm text-slate-500">{i.hint}</div></div>
         </a>
       ))}
       <button onClick={() => supabase.auth.signOut()} className="surface flex min-h-14 w-full items-center gap-3 rounded-xl px-4 text-left text-rose-700">
