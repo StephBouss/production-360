@@ -1,4 +1,5 @@
-import { ArrowLeft, Download, Printer } from 'lucide-react'
+import { useState } from 'react'
+import { ArrowLeft, ChevronRight, Download, Printer } from 'lucide-react'
 import { supabase, q } from '../lib/supabase'
 import { useSession, nameOf } from '../lib/session'
 import { useAsync } from '../lib/useAsync'
@@ -7,10 +8,11 @@ import { STATUS_LABEL, formatRatio, formatXAF, type TaskStatus } from '../lib/me
 import { downloadCsv } from '../lib/export'
 import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, Section, fmtDate, fmtMin } from '../components/ui'
 import { periodLabel, type ReportRow } from './Reports'
+import { ReportKpiDetail, type KpiKey } from '../components/ReportKpiDetail'
 
 type R = ReportRow & { data: any }
 
-const RATIOS: { key: string; label: string; hint: string }[] = [
+const RATIOS: { key: KpiKey; label: string; hint: string }[] = [
   { key: 'delais', label: 'Respect des délais', hint: 'remises ≤ échéance initiale / tâches terminées avec échéance' },
   { key: 'delais_ajustes', label: 'Délais ajustés', hint: 'hors retards dus au client, au brief, à une dépendance ou à une autre personne' },
   { key: 'engagements', label: 'Engagements tenus', hint: 'remises ≤ échéance révisée' },
@@ -20,6 +22,7 @@ const RATIOS: { key: string; label: string; hint: string }[] = [
 export default function ReportView({ id }: { id: string }) {
   const { profiles, financeRead, settings } = useSession()
   const tz = settings?.timezone ?? 'Africa/Libreville'
+  const [open, setOpen] = useState<KpiKey | null>(null)
   const { data, error, loading, reload } = useAsync(async () => {
     const r = (await q(supabase.from('reports').select('*').eq('id', id).maybeSingle())) as R | null
     let fin: any = null
@@ -86,16 +89,18 @@ export default function ReportView({ id }: { id: string }) {
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Kpi label="Tâches terminées" value={ind.terminees ?? 0} prev={prev.terminees} />
-        <Kpi label="Volume pondéré" value={`${ind.volume_pondere ?? 0} pts`} hint={ind.sans_complexite ? `${ind.sans_complexite} sans complexité` : undefined} />
+        <Kpi onClick={() => setOpen('terminees')} label="Tâches terminées" value={ind.terminees ?? 0} prev={prev.terminees} />
+        <Kpi onClick={() => setOpen('volume')} label="Volume pondéré" value={`${ind.volume_pondere ?? 0} pts`} hint={ind.sans_complexite ? `${ind.sans_complexite} sans complexité` : undefined} />
         {RATIOS.map((k) => {
           const x = ind[k.key] ?? {}
-          return <Kpi key={k.key} label={k.label} value={formatRatio(x)} hint={`${x.num ?? 0} / ${x.den ?? 0} — ${k.hint}`} />
+          return <Kpi key={k.key} onClick={() => setOpen(k.key)} label={k.label} value={formatRatio(x)} hint={`${x.num ?? 0} / ${x.den ?? 0} — ${k.hint}`} />
         })}
-        <Kpi label="Corrections (production)" value={ind.corrections_production ?? 0} hint={`${ind.corrections_autres ?? 0} dues à d'autres causes (non imputées)`} />
-        <Kpi label="Temps saisi" value={fmtMin(ind.temps_saisi_periode_min ?? 0)} hint={`prévu sur tâches terminées : ${fmtMin(ind.temps_prevu_min ?? 0)}`} />
-        <Kpi label="Bloquées / ouvertes" value={`${ind.bloquees ?? 0} / ${ind.ouvertes ?? 0}`} />
+        <Kpi onClick={() => setOpen('corrections')} label="Corrections (production)" value={ind.corrections_production ?? 0} hint={`${ind.corrections_autres ?? 0} dues à d'autres causes (non imputées)`} />
+        <Kpi onClick={() => setOpen('temps')} label="Temps saisi" value={fmtMin(ind.temps_saisi_periode_min ?? 0)} hint={`prévu sur tâches terminées : ${fmtMin(ind.temps_prevu_min ?? 0)}`} />
+        <Kpi onClick={() => setOpen('bloquees')} label="Bloquées / ouvertes" value={`${ind.bloquees ?? 0} / ${ind.ouvertes ?? 0}`} />
       </div>
+      <ReportKpiDetail kpi={open} onClose={() => setOpen(null)} start={r.period_start} end={r.period_end}
+        profileId={r.scope === 'personnel' ? r.profile_id : null} tz={tz} />
 
       {fin && (
         <Section title="Finances de la période (FCFA)" info="Ces quatre indicateurs sont distincts et ne s'additionnent pas.">
@@ -162,14 +167,24 @@ export default function ReportView({ id }: { id: string }) {
   )
 }
 
-function Kpi({ label, value, hint, prev }: { label: string; value: string | number; hint?: string; prev?: number }) {
-  return (
-    <Card className="!p-4">
-      <div className="text-xs font-medium text-slate-500">{label}</div>
+function Kpi({ label, value, hint, prev, onClick }: { label: string; value: string | number; hint?: string; prev?: number; onClick?: () => void }) {
+  const body = (
+    <>
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-500">
+        {label}
+        {onClick && <ChevronRight className="no-print size-4 shrink-0 text-slate-300 transition-colors group-hover:text-brand-500" />}
+      </div>
       <div className="mt-1 text-xl font-semibold">{value}</div>
       {prev !== undefined && <div className="text-xs text-slate-500">période précédente : {prev}</div>}
       {hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}
-    </Card>
+    </>
+  )
+  if (!onClick) return <Card className="!p-4">{body}</Card>
+  return (
+    <button type="button" onClick={onClick}
+      className="surface group rounded-xl p-4 text-left transition-colors hover:border-brand-300 focus-visible:outline-2 focus-visible:outline-brand-500">
+      {body}
+    </button>
   )
 }
 

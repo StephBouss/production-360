@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react'
 import { useAsync } from '../lib/useAsync'
 import { fetchTasks, updateTask } from '../lib/api'
 import { useSession } from '../lib/session'
-import { OPEN_STATUSES as ACTIONABLE_FOR_MATRIX, QUADRANTS, quadrant, suggestUrgency, type Quadrant } from '../lib/metrics'
+import { OPEN_STATUSES as ACTIONABLE_FOR_MATRIX, QUADRANTS, STATUS_LABEL, quadrant, type Quadrant } from '../lib/metrics'
 import type { Task } from '../lib/types'
-import { Badge, Empty, ErrorBox, Loading, PageHeader, Segmented, StatusBadge, cx, fmtDate } from '../components/ui'
+import { Empty, ErrorBox, Loading, PageHeader, Segmented, cx, fmtDate } from '../components/ui'
+import { QUAD_COLOR, STATUS_DOT } from '../components/MonthGrid'
 
 const ORDER: Quadrant[] = ['Q1', 'Q2', 'Q3', 'Q4']
-const TONE: Record<Quadrant, string> = {
-  Q1: 'border-rose-200 bg-rose-50/60', Q2: 'border-emerald-200 bg-emerald-50/60', Q3: 'border-yellow-300 bg-yellow-50/70',
-  Q4: 'border-slate-200 bg-slate-100/60', A_QUALIFIER: 'border-dashed border-slate-300 bg-slate-50/50',
+const PLACE: Record<Exclude<Quadrant, 'A_QUALIFIER'>, Partial<Task>> = {
+  Q1: { urgency: 'urgent', importance: 'important' }, Q2: { urgency: 'non_urgent', importance: 'important' },
+  Q3: { urgency: 'urgent', importance: 'peu_important' }, Q4: { urgency: 'non_urgent', importance: 'peu_important' },
 }
 
 export default function Priorities() {
@@ -37,34 +38,36 @@ export default function Priorities() {
   if (tasks.error) return <ErrorBox error={tasks.error} onRetry={tasks.reload} />
   if (!tasks.data) return <Loading />
 
-  const Column = ({ q, wide }: { q: Quadrant; wide?: boolean }) => (
-    <div className={cx('h-full rounded-2xl border p-3', TONE[q])}>
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <div>
-          <h2 className="font-semibold text-slate-900">{q !== 'A_QUALIFIER' && `${q} · `}{QUADRANTS[q].title}</h2>
-          <p className="text-xs text-slate-600">{QUADRANTS[q].action}</p>
-        </div>
-        <span className="text-sm font-semibold text-slate-600">{groups[q].length}</span>
-      </div>
-      <div className={cx(wide ? 'grid gap-2 md:grid-cols-2 xl:grid-cols-3' : 'space-y-2')}>
-        {groups[q].length === 0 && <p className="col-span-full py-4 text-center text-sm text-slate-500">{q === 'A_QUALIFIER' ? 'Toutes les tâches sont classées.' : 'Aucune tâche'}</p>}
-        {groups[q].map((t) => <MatrixCard key={t.id} t={t} th={th} onQualify={qualify} />)}
-      </div>
-    </div>
+  const Column = ({ q }: { q: Quadrant }) => (
+    <section className="surface flex h-full flex-col rounded-xl">
+      <header className="flex items-center gap-2 border-b border-line px-4 py-3">
+        <span className={cx('size-2 rounded-full', QUAD_COLOR[q])} />
+        <h2 className="text-sm font-semibold text-slate-900">{QUADRANTS[q].title}</h2>
+        <span className="text-xs text-slate-400">{QUADRANTS[q].action}</span>
+        <span className="ml-auto text-xs font-medium tabular-nums text-slate-500">{groups[q].length}</span>
+      </header>
+      {groups[q].length === 0
+        ? <p className="flex-1 px-4 py-6 text-center text-xs text-slate-400">Aucune tâche</p>
+        : <ul className="divide-y divide-line">{groups[q].map((t) => <Line key={t.id} t={t} q={q} onQualify={qualify} />)}</ul>}
+    </section>
   )
 
   return (
     <div>
-      <PageHeader title="Priorités" subtitle={`Matrice d’Eisenhower — urgence suggérée si l’échéance est à moins de ${th} h. Aucune tâche n’est déléguée ni supprimée automatiquement.`}
+      <PageHeader title="Priorités" subtitle="Urgence et importance de vos tâches en cours."
         actions={isManager ? <Segmented value={scope} onChange={setScope} options={[{ value: 'moi', label: 'Mes tâches' }, { value: 'equipe', label: 'Équipe' }]} /> : undefined} />
+
+      {groups.A_QUALIFIER.length > 0 && (
+        <div className="mb-4"><Column q="A_QUALIFIER" /></div>
+      )}
 
       {/* Mobile : onglets */}
       <div className="md:hidden">
-        <div className="no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4">
-          {[...ORDER, 'A_QUALIFIER' as Quadrant].map((q) => (
+        <div className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
+          {ORDER.map((q) => (
             <button key={q} onClick={() => setTab(q)} aria-pressed={tab === q}
-              className={cx('min-h-11 shrink-0 rounded-xl border px-3 text-sm font-semibold', tab === q ? 'border-brand-500 bg-brand-500 text-white' : 'border-slate-200 bg-white/80 text-slate-700')}>
-              {q === 'A_QUALIFIER' ? 'À qualifier' : q} <span className="opacity-70">({groups[q].length})</span>
+              className={cx('flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm', tab === q ? 'bg-white font-semibold text-slate-900 shadow-sm ring-1 ring-line' : 'text-slate-500')}>
+              <span className={cx('size-2 rounded-full', QUAD_COLOR[q])} />{q}<span className="text-xs text-slate-400">{groups[q].length}</span>
             </button>
           ))}
         </div>
@@ -72,41 +75,39 @@ export default function Priorities() {
       </div>
 
       {/* Ordinateur : matrice 2 × 2 */}
-      <div className="hidden space-y-4 md:block">
-        <div className="grid grid-cols-[auto_1fr_1fr] gap-x-4 gap-y-3">
-          <span />
-          <span className="text-center text-xs font-medium text-slate-500">Urgent</span>
-          <span className="text-center text-xs font-medium text-slate-500">Non urgent</span>
-          <span className="flex items-center justify-center text-xs font-medium text-slate-500 [writing-mode:vertical-rl] rotate-180">Important</span>
-          <Column q="Q1" /><Column q="Q2" />
-          <span className="flex items-center justify-center text-xs font-medium text-slate-500 [writing-mode:vertical-rl] rotate-180">Peu important</span>
-          <Column q="Q3" /><Column q="Q4" />
-        </div>
-        <div className="pl-8"><Column q="A_QUALIFIER" wide /></div>
+      <div className="hidden grid-cols-[1.25rem_1fr_1fr] gap-3 md:grid">
+        <span />
+        <span className="text-center text-[11px] text-slate-400">Urgent</span>
+        <span className="text-center text-[11px] text-slate-400">Non urgent</span>
+        <span className="flex items-center justify-center text-[11px] text-slate-400 [writing-mode:vertical-rl] rotate-180">Important</span>
+        <Column q="Q1" /><Column q="Q2" />
+        <span className="flex items-center justify-center text-[11px] text-slate-400 [writing-mode:vertical-rl] rotate-180">Peu important</span>
+        <Column q="Q3" /><Column q="Q4" />
       </div>
-      {Object.values(groups).every((g) => g.length === 0) && <div className="mt-4"><Empty title="Aucune tâche active" hint="Les tâches livrées, suspendues ou annulées n’apparaissent pas ici." /></div>}
+      {Object.values(groups).every((g) => g.length === 0) && <div className="mt-4"><Empty title="Aucune tâche active" hint="Les tâches clôturées, suspendues ou annulées n’apparaissent pas ici." /></div>}
     </div>
   )
 }
 
-function MatrixCard({ t, th, onQualify }: { t: Task; th: number; onQualify: (t: Task, p: Partial<Task>) => void }) {
-  const sugg = suggestUrgency(t, new Date(), th)
+function Line({ t, q, onQualify }: { t: Task; q: Quadrant; onQualify: (t: Task, p: Partial<Task>) => void }) {
   const due = t.due_revised ?? t.due_initial
+  const late = !!due && new Date(due) < new Date()
   return (
-    <div className="surface rounded-xl p-3">
-      <a href={`#/taches/${t.id}`} className="block font-semibold leading-snug">{t.title}</a>
-      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
-        <StatusBadge s={t.status} />{due && <span>{fmtDate(due, true)}</span>}
-        {!t.urgency && sugg && <Badge tone="sky">Urgence suggérée</Badge>}{t.blocked && <Badge tone="rose">Bloquée</Badge>}
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-1.5">
-        <select className="input !py-1.5 text-xs" aria-label="Urgence" value={t.urgency ?? ''} onChange={(e) => onQualify(t, { urgency: (e.target.value || null) as any })}>
-          <option value="">Urgence : auto</option><option value="urgent">Urgente</option><option value="non_urgent">Non urgente</option>
+    <li className="group relative flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
+      <span className={cx('size-1.5 shrink-0 rounded-full', STATUS_DOT[t.status])} title={STATUS_LABEL[t.status]} />
+      <a href={`#/taches/${t.id}`} className="min-w-0 flex-1 truncate text-sm text-slate-800 after:absolute after:inset-0">{t.title}</a>
+      {t.blocked && <span className="shrink-0 text-xs text-rose-600">Bloquée</span>}
+      {due && <span className={cx('shrink-0 text-xs tabular-nums', late ? 'text-rose-600' : 'text-slate-400')}>{fmtDate(due)}</span>}
+      <label className="relative z-10 shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-xs text-slate-400 opacity-100 hover:bg-slate-100 hover:text-slate-700 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+        Classer ▾
+        <select aria-label={`Classer « ${t.title} »`} className="absolute inset-0 cursor-pointer opacity-0"
+          value={q === 'A_QUALIFIER' ? '' : q}
+          onChange={(e) => onQualify(t, e.target.value === 'auto' ? { urgency: null, importance: t.importance } : PLACE[e.target.value as keyof typeof PLACE])}>
+          {q === 'A_QUALIFIER' && <option value="" disabled>Classer…</option>}
+          {ORDER.map((x) => <option key={x} value={x}>{x} · {QUADRANTS[x].title}</option>)}
+          <option value="auto">Urgence automatique (selon l’échéance)</option>
         </select>
-        <select className="input !py-1.5 text-xs" aria-label="Importance" value={t.importance ?? ''} onChange={(e) => onQualify(t, { importance: (e.target.value || null) as any })}>
-          <option value="">Importance ?</option><option value="important">Importante</option><option value="peu_important">Peu importante</option>
-        </select>
-      </div>
-    </div>
+      </label>
+    </li>
   )
 }
